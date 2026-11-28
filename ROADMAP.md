@@ -63,7 +63,7 @@ Task IDs match section 20 of the plan. Update this table in the same commit that
 | T23b | `schema.cache_scope_correct` | done (clean HTTP refserver passes; b14 test comes with T25) |
 | T24 | Cancellation, head-of-line, statelessness, MRTR and Tasks checks | done (bug tests for b25, b26, b28, b29, b30 included) |
 | T25 | Refserver behavior and schema bugs (b09, b14, b17-b30, b54, b57, b58) | done (detection tests for each) |
-| T26 | `probe selfval`, nightly workflow, `make selfval-fast` | done (sandbox run waits for Docker; local fast subset green) |
+| T26 | `probe selfval`, nightly workflow, `make selfval-fast` | implemented; fast subset passed, full nightly timed out before producing an accuracy report |
 | T27 | SSRF and file-scheme safety checks | done |
 | T28 | Path containment, command injection and read-only enforcement checks | done (b34, b35, b40, b42 tested locally) |
 | T29 | Secret leak, stack trace, hidden instruction, annotation, request-state and OAuth scope checks | done (b36-b39, b41, b43, b49 tested) |
@@ -73,10 +73,10 @@ Task IDs match section 20 of the plan. Update this table in the same commit that
 | T33 | `probe repro`, repro bundles and `--export-script` | done locally (stdio bug b03 and real HTTP servers); the sandbox b31/b34 run waits for Docker |
 | T34 | Single-file HTML report | done (snapshots, axe 0 serious/critical in both themes at 375 and 1280, XSS, CSP, size cap) |
 | T35 | SARIF, badge, markdown summary, `probe report` and `probe diff` | done (SARIF validates against the vendored official 2.1.0 schema; diff golden tests) |
-| T36 | Official conformance delegation | code and unit tests done (parser, command, check, runner against a fake Docker, Dockerfile); the container has never run: the output sample is hand-written until a nightly records a real one |
+| T36 | Official conformance delegation | implementation and focused Docker verification done; full reference-server suite results still need triage |
 | T37 | LLM judge and `behavior.agent_recovery` | done with the fake judge and a fake API client; the real-key run and its `docs/benchmarks.md` entry wait for your `ANTHROPIC_API_KEY` |
 | T39 | Docs: README quickstart, CLI reference, limitations, FAQ, `check_cli_docs.py` | done |
-| T38 | GitHub Action (drafted in `integrations/github-action/`) | done as files and structure tests; publishing it as its own repository and its self-test run are yours |
+| T38 | GitHub Action (drafted in `integrations/github-action/`) | draft passes structure tests and publishes a badge safely in a local Git test; action repository and hosted self-test pending |
 | T40 | Release pipeline | done as `release.yml` and `docs/releasing.md`; PyPI trusted publisher, the `pypi` environment and the tag push are yours |
 
 Remaining later tasks are added here when their stage starts.

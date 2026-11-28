@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Report incomplete official conformance runs and missing prerequisites without treating them as completed assertions. Preserve the selected suite image in reproduction bundles.
+- Fail self-validation on check errors and missing clean baselines.
+- Update only `badge.json` when publishing a badge and reject the default branch as a destination.
+- Preserve typed reproduction metadata during redaction and reject secrets too short to redact safely.
+- Reject non-finite LLM spending limits before creating an API client.
+
 ### Added
 - `protocol.official.conformance` runs the official MCP conformance suite (pinned image under `images/conformance`) against HTTP servers in the sandbox and reports each failed scenario check; `--no-conformance` turns it off, a failure in the suite's own harness is an error and never a finding
 - A tag-triggered release workflow (PyPI trusted publishing, multi-architecture GHCR images, GitHub release from the changelog; `docs/releasing.md`) and a GitHub Action with SARIF upload, job summary, base-branch diff and an optional badge, drafted under `integrations/github-action/`

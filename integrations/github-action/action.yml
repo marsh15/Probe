@@ -204,9 +204,14 @@ runs:
       shell: bash
       env:
         BADGE_BRANCH: ${{ inputs.badge-branch }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         GH_TOKEN: ${{ github.token }}
       run: |
         set -e
+        if [ "$BADGE_BRANCH" = "$DEFAULT_BRANCH" ] || ! git check-ref-format "refs/heads/$BADGE_BRANCH"; then
+          echo "::error::badge-branch must be a valid branch other than the default branch."
+          exit 2
+        fi
         badge_dir=$(mktemp -d "$RUNNER_TEMP/probe-badge.XXXXXX")
         trap 'rm -rf "$badge_dir"' EXIT
         cp probe-out/badge.json "$badge_dir/badge-new.json"
@@ -214,13 +219,18 @@ runs:
         cd "$badge_dir/repo"
         git config user.name "probe-badge"
         git config user.email "probe-badge@users.noreply.github.com"
-        git fetch origin "$BADGE_BRANCH" 2>/dev/null && git checkout -B "$BADGE_BRANCH" FETCH_HEAD \
-          || git checkout --orphan "$BADGE_BRANCH"
-        git rm -rf . >/dev/null 2>&1 || true
+        badge_ref="refs/remotes/origin/$BADGE_BRANCH"
+        if git show-ref --verify --quiet "$badge_ref"; then
+          git switch --detach "$badge_ref"
+        else
+          git switch --orphan probe-badge-publish
+        fi
+        rm -f -- badge.json
         cp "$badge_dir/badge-new.json" badge.json
-        git add badge.json
-        git commit -m "Update the Probe badge" || exit 0
-        git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BADGE_BRANCH"
+        git add -- badge.json
+        if git diff --cached --quiet; then exit 0; fi
+        git commit -m "Update the Probe badge"
+        git push origin "HEAD:refs/heads/$BADGE_BRANCH"
 
     - name: Fail the job if Probe did
       if: always()

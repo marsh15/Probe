@@ -11,7 +11,11 @@ the detection rate and false-positive count are published.
 
 ## Quickstart
 
+Until the first PyPI release, run Probe from a checkout with `uv sync --locked` and use
+`uv run probe` in the examples below.
+
 ```text
+# after the first PyPI release
 uv tool install probe-mcp          # or: pipx install probe-mcp
 
 # a local stdio server: put its command after --
