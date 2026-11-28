@@ -10,11 +10,11 @@ import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Literal
 
 from probe.config.profile import Profile
 from probe.engine.outcomes import Finding, Status
-from probe.engine.runscan import RunConfig, run_scan
+from probe.engine.runscan import DEFAULT_CONFORMANCE_IMAGE, RunConfig, run_scan
 from probe.repro.bundle import ReproBundle
 
 Verdict = Literal["reproduced", "not_reproduced", "inconclusive", "target_unavailable"]
@@ -47,9 +47,9 @@ def config_for(
         command=bundle.target.command,
         url=bundle.target.url,
         profile=Profile.model_validate(bundle.profile),
-        mode=cast(Any, bundle.run.mode),
+        mode=bundle.run.mode,
         seed=bundle.run.seed,
-        era=cast(Any, bundle.run.era),
+        era=bundle.run.era,
         allow_side_effects=bundle.run.allow_side_effects,
         only=[bundle.check_id],
         timeout_scale=bundle.run.timeout_scale,
@@ -59,6 +59,7 @@ def config_for(
         secret_env=bundle.run.secret_env,
         target_env=env,
         environ=dict(host) if environ is not None else None,
+        conformance_image=bundle.run.conformance_image or DEFAULT_CONFORMANCE_IMAGE,
     )
 
 

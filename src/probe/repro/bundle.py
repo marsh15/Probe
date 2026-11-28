@@ -16,10 +16,11 @@ from typing import Any
 
 from pydantic import Field
 
-from probe.engine.outcomes import Finding, StrictModel
+from probe.engine.outcomes import Finding, Mode, Severity, StrictModel, Transport
 from probe.engine.runscan import TRACE_FILE, RunConfig, _resolve, _secrets
 from probe.report.models import ScanReport
 from probe.util.redact import Redactor
+from probe.wire.session import EraChoice
 
 BUNDLE_DIR = "repro"
 BUNDLE_FILE = "repro.json"
@@ -33,7 +34,7 @@ class BundleError(Exception):
 
 class ReproTarget(StrictModel):
     name: str
-    transport: str
+    transport: Transport
     command: list[str] | None = None
     url: str | None = None
     image: str | None = None
@@ -43,14 +44,15 @@ class ReproTarget(StrictModel):
 
 
 class ReproRun(StrictModel):
-    mode: str
+    mode: Mode
     seed: int
-    era: str  # the --era choice: auto, modern or legacy
+    era: EraChoice
     negotiated_version: str | None = None  # what the scan actually spoke
     allow_side_effects: bool = False
     timeout_scale: float = 1.0
     secret_env: list[str] = Field(default_factory=list)
     target_env: dict[str, str] = Field(default_factory=dict)
+    conformance_image: str | None = None
 
 
 class ReproBundle(StrictModel):
@@ -59,7 +61,7 @@ class ReproBundle(StrictModel):
     check_id: str
     tool: str | None
     case_id: str
-    severity: str
+    severity: Severity
     title: str
     probe_version: str
     catalog_version: str
@@ -77,13 +79,13 @@ def bundle_for(finding: Finding, report: ScanReport, cfg: RunConfig) -> ReproBun
         check_id=finding.check_id,
         tool=finding.tool,
         case_id=finding.repro.case_id,
-        severity=finding.severity.value,
+        severity=finding.severity,
         title=finding.title,
         probe_version=report.probe_version,
         catalog_version=report.catalog_version,
         target=ReproTarget(
             name=report.target.name,
-            transport=report.target.transport.value,
+            transport=report.target.transport,
             command=list(cfg.command) if cfg.command else None,
             url=cfg.url,
             image=cfg.image,
@@ -100,15 +102,19 @@ def bundle_for(finding: Finding, report: ScanReport, cfg: RunConfig) -> ReproBun
             timeout_scale=cfg.timeout_scale,
             secret_env=sorted(secret_names),
             target_env={k: v for k, v in cfg.target_env.items() if k not in secret_names},
+            conformance_image=cfg.conformance_image,
         ),
-        profile=cfg.profile.model_dump(mode="json"),
+        profile={},
         steps=finding.repro.steps,
         expect=finding.repro.expect,
     )
 
     resolved, environ = _resolve(cfg)
     redactor = Redactor(_secrets(cfg, resolved, environ))
-    return ReproBundle.model_validate(redactor.redact_json(bundle.model_dump(mode="json")))
+    safe = redactor.redact_model(bundle)
+    safe.run.secret_env = sorted(secret_names)
+    safe.profile = redactor.redact_model(cfg.profile).model_dump(mode="json")
+    return safe
 
 
 def _trace_excerpt(trace: Path, indexes: Iterable[int]) -> list[str]:

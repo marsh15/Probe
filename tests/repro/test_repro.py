@@ -267,6 +267,46 @@ def test_bundle_redacts_secrets_in_command_url_env_and_export(tmp_path: Path) ->
     assert secret not in export_script(bundle)
 
 
+@pytest.mark.parametrize("secret", ["mode", "standard", "transport", "stdio", "target"])
+def test_bundle_redaction_preserves_config_fields_and_constants(
+    tmp_path: Path, secret: str
+) -> None:
+    from probe.engine.runscan import RunConfig
+    from probe.repro.bundle import bundle_for
+    from probe.repro.replay import config_for
+    from probe.util.redact import REDACTED
+    from tests.report.test_formats import load
+
+    report = load("buggy")
+    cfg = RunConfig(
+        out_dir=tmp_path, command=["example", secret],
+        secret_env=["TEST_SECRET"], target_env={"TEST_SECRET": secret},
+    )  # fmt: skip
+    bundle = bundle_for(report.findings[0], report, cfg)
+    restored = config_for(ReproBundle.model_validate_json(bundle.model_dump_json()), tmp_path)
+    assert restored.mode == "standard" and restored.profile.target.transport == "stdio"
+    assert restored.command == ["example", REDACTED]
+    assert bundle.run.secret_env == ["TEST_SECRET"]
+
+
+def test_bundle_round_trip_preserves_the_conformance_image_and_loads_older_bundles(
+    tmp_path: Path,
+) -> None:
+    from probe.engine.runscan import DEFAULT_CONFORMANCE_IMAGE, RunConfig
+    from probe.repro.bundle import bundle_for
+    from probe.repro.replay import config_for
+    from tests.report.test_formats import load
+
+    report = load("buggy")
+    cfg = RunConfig(out_dir=tmp_path, image="example:server", conformance_image="example:suite")
+    bundle = bundle_for(report.findings[0], report, cfg)
+    assert config_for(bundle, tmp_path).conformance_image == "example:suite"
+    old = bundle.model_dump(exclude={"run": {"conformance_image"}})
+    assert config_for(ReproBundle.model_validate(old), tmp_path).conformance_image == (
+        DEFAULT_CONFORMANCE_IMAGE
+    )
+
+
 def test_export_io_error_is_usage_error(tmp_path, monkeypatch):
     from importlib import import_module
 

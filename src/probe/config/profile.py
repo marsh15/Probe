@@ -282,7 +282,7 @@ def resolve_profile(profile: Profile, *, token: str, environ: Mapping[str, str])
             f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
         )
         raise ProfileError(f"resolved profile: {problems}") from exc
-    return ResolvedProfile(resolved, tuple(dict.fromkeys(s for s in secrets if s)))
+    return ResolvedProfile(resolved, tuple(dict.fromkeys(secrets)))
 
 
 def parse_profile(text: str, source: str = "profile") -> Profile:

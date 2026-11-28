@@ -100,6 +100,15 @@ def test_usage_errors_exit_2_with_a_message(tmp_path: Path, args: list[str], fra
     assert fragment in result.output
 
 
+@pytest.mark.parametrize("secret", ["", "xyq"])
+def test_short_secrets_are_refused_before_writing_scan_files(tmp_path: Path, secret: str) -> None:
+    result = run(tmp_path, "--target-env", f"TOKEN={secret}", "--secret-env", "TOKEN")
+    assert result.exit_code == 2
+    assert "marked secrets must contain at least 4 characters" in result.output
+    assert not list(tmp_path.rglob("trace.jsonl*"))
+    assert not list(tmp_path.rglob("report.json"))
+
+
 def test_a_non_local_url_needs_permission(tmp_path: Path) -> None:
     result = runner.invoke(
         app, ["run", "--out", str(tmp_path / "o"), "--url", "https://8.8.8.8/mcp"]

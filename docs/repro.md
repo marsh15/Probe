@@ -13,10 +13,11 @@ trace records). Keep the `repro/` directory beside `report.json`; the command re
 ## What a bundle holds
 
 How the target was started (command, URL or image), the scan settings that matter (mode,
-seed, era, side effects, timeout scale, the profile), the wire steps the check recorded and
-what it expected. Secrets never go in. `--secret-env` values are left out (the names are kept
+seed, era, side effects, timeout scale, conformance image and profile), the wire steps the check
+recorded and what it expected. `--secret-env` values are left out (the names are kept
 and `probe repro` reads the values from your environment again), and the profile is stored with
 its `{secret:NAME}` placeholders unresolved.
+Bundles from before the conformance image was recorded use the current Probe version's default image.
 
 ## `probe repro`
 

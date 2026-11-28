@@ -5,7 +5,10 @@ marks as real (profile ``secrets``, ``--secret-env``) are passed to a :class:`Re
 """
 
 from collections.abc import Iterable, Mapping
-from typing import Any
+from enum import Enum
+from typing import Any, Literal, get_args, get_origin
+
+from pydantic import BaseModel
 
 REDACTED = "[REDACTED]"
 
@@ -13,7 +16,7 @@ _SENSITIVE_HEADERS = frozenset(
     {"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key"}
 )
 # Shorter values would shred ordinary text ("ab" appears everywhere); real secrets are longer.
-_MIN_SECRET_LEN = 4
+MIN_SECRET_LEN = 4
 
 
 def redact_headers(headers: Mapping[str, str]) -> dict[str, str]:
@@ -26,7 +29,7 @@ def redact_headers(headers: Mapping[str, str]) -> dict[str, str]:
 class Redactor:
     def __init__(self, secrets: Iterable[str]) -> None:
         # Longest first so a secret that contains another is replaced as a whole.
-        unique = {s for s in secrets if len(s) >= _MIN_SECRET_LEN}
+        unique = {s for s in secrets if len(s) >= MIN_SECRET_LEN}
         self._secrets = sorted(unique, key=len, reverse=True)
 
     def redact_text(self, text: str) -> str:
@@ -43,3 +46,28 @@ class Redactor:
         if isinstance(value, list):
             return [self.redact_json(item) for item in value]
         return value
+
+    def redact_model[T: BaseModel](self, model: T) -> T:
+        """Redact model values while preserving declared field names and typed constants."""
+
+        def clean(value: Any) -> Any:
+            if isinstance(value, BaseModel):
+                return value.model_copy(
+                    update={
+                        name: clean(getattr(value, name))
+                        for name, field in type(value).model_fields.items()
+                        if get_origin(field.annotation) is not Literal
+                        and not any(
+                            get_origin(arg) is Literal for arg in get_args(field.annotation)
+                        )
+                    }
+                )
+            if isinstance(value, Enum):
+                return value
+            if isinstance(value, dict):
+                return {clean(key): clean(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [clean(item) for item in value]
+            return self.redact_text(value) if isinstance(value, str) else value
+
+        return type(model).model_validate(clean(model).model_dump())

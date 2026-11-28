@@ -59,6 +59,8 @@ Anything else in braces is left as written, so JSON in a value is safe.
 `target.secrets` values are passed to the server as environment variables. Mark a value
 `real: true` when it is a real credential: it is then redacted from every artifact. Fake values
 (the default) stay visible, because a fake secret appearing in a log or an error is evidence.
+Probe refuses to start a scan if a marked secret is shorter than four characters. This applies
+to real profile values, resolved `{secret:NAME}` values and `--secret-env`.
 
 ## Tool overrides
 

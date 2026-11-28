@@ -14,11 +14,8 @@ import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
 from pathlib import Path
-from typing import Any, Literal, get_args, get_origin
-
-from pydantic import BaseModel
+from typing import Literal
 
 import probe.checks.behavior
 import probe.checks.operability
@@ -70,7 +67,7 @@ from probe.sandbox.conformance import ContainerConformanceRunner
 from probe.sandbox.docker_env import DockerEnv
 from probe.scoring import compute_score
 from probe.util.hashing import scan_key
-from probe.util.redact import Redactor
+from probe.util.redact import MIN_SECRET_LEN, Redactor
 from probe.util.sanitize_console import sanitize_console
 from probe.wire.errors import (
     MalformedMessage,
@@ -264,7 +261,10 @@ def _secrets(cfg: RunConfig, resolved: ResolvedProfile, environ: Mapping[str, st
     missing = [name for name in cfg.secret_env if name not in merged]
     if missing:
         raise UsageError(f"--secret-env names unset variables: {', '.join(missing)}")
-    return [*(merged[name] for name in cfg.secret_env), *resolved.secrets]
+    secrets = [*(merged[name] for name in cfg.secret_env), *resolved.secrets]
+    if any(len(secret) < MIN_SECRET_LEN for secret in secrets):
+        raise UsageError(f"marked secrets must contain at least {MIN_SECRET_LEN} characters")
+    return secrets
 
 
 def _target_name(cfg: RunConfig) -> str:
@@ -346,29 +346,7 @@ async def run_scan(cfg: RunConfig) -> ScanReport:
 
 def _redacted(report: ScanReport, secrets: Sequence[str]) -> ScanReport:
     """Redact free text while preserving typed report fields and model field names."""
-    if not secrets:
-        return report
-    redactor = Redactor(secrets)
-
-    def clean(value: Any) -> Any:
-        if isinstance(value, BaseModel):
-            return value.model_copy(
-                update={
-                    name: clean(getattr(value, name))
-                    for name, field in type(value).model_fields.items()
-                    if get_origin(field.annotation) is not Literal
-                    and not any(get_origin(arg) is Literal for arg in get_args(field.annotation))
-                }
-            )
-        if isinstance(value, Enum):
-            return value
-        if isinstance(value, dict):
-            return {clean(key): clean(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [clean(item) for item in value]
-        return redactor.redact_text(value) if isinstance(value, str) else value
-
-    return ScanReport.model_validate(clean(report).model_dump())
+    return Redactor(secrets).redact_model(report) if secrets else report
 
 
 async def _connect(
