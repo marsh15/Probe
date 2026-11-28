@@ -132,7 +132,7 @@ def test_default_suite_image_matches_the_release_and_override_reaches_the_runner
 
 def test_catalog_and_scan_key_track_the_new_optional_check() -> None:
     cfg = RunConfig(out_dir=Path("x"))
-    assert CATALOG_VERSION == "0.2"
+    assert CATALOG_VERSION == "0.3"
     assert _key(cfg, "profile", True) != _key(replace(cfg, conformance=False), "profile", True)
 
 

@@ -126,7 +126,7 @@ async def test_legacy_targets_use_the_legacy_suite_and_label() -> None:
 
 
 async def test_all_passing_is_a_pass() -> None:
-    passing = STREAM.replace("FAILURE", "SUCCESS")
+    passing = STREAM.replace("FAILURE", "SUCCESS").replace("@@PROBE-END@@ 1", "@@PROBE-END@@ 0")
     outcome = await run(context(FakeRunner(passing)))
     assert outcome.findings == [] and outcome.status is None
 
@@ -241,7 +241,7 @@ async def test_a_failed_rebinding_check_that_expected_a_421_is_still_a_finding()
 )
 async def test_partial_suite_keeps_valid_findings(broken: str) -> None:
     outcome = await run(context(FakeRunner(broken + STREAM)))
-    assert outcome.status is None and len(outcome.findings) == 2
+    assert outcome.status is None and len(outcome.findings) == 2 and outcome.reason
     empty = await run(context(FakeRunner(broken)))
     assert empty.status is Status.ERROR and empty.findings == []
 
@@ -262,3 +262,39 @@ async def test_an_incomplete_run_with_only_passes_is_an_error_not_a_pass(broken:
     )
     outcome = await run(context(FakeRunner(broken + passing)))
     assert outcome.status is Status.ERROR and outcome.findings == []
+
+
+@pytest.mark.parametrize("end", ["", "@@PROBE-END@@ 1\n", "@@PROBE-END@@ 2\n"])
+async def test_passes_need_a_successful_completion_marker(end: str) -> None:
+    outcome = await run(
+        context(
+            FakeRunner(
+                '@@PROBE-SCENARIO@@ server-example\n[{"id":"check","status":"SUCCESS"}]\n' + end
+            )
+        )
+    )
+    assert outcome.status is Status.ERROR and not outcome.findings
+
+
+async def test_skipped_only_is_not_applicable() -> None:
+    outcome = await run(
+        context(
+            FakeRunner(
+                "@@PROBE-SCENARIO@@ server-example\n"
+                '[{"id":"check","status":"SKIPPED"}]\n@@PROBE-END@@ 0\n'
+            )
+        )
+    )
+    assert outcome.status is Status.NA
+
+
+async def test_missing_prerequisites_are_inconclusive_and_keep_other_findings() -> None:
+    scenario = (
+        "@@PROBE-SCENARIO@@ server-example\n"
+        '[{"id":"fixture","status":"FAILURE","errorMessage":"Not testable: missing fixture"}]\n'
+    )
+    blocked = await run(context(FakeRunner(scenario + "@@PROBE-END@@ 1\n")))
+    assert blocked.status is Status.ERROR and not blocked.findings
+    assert blocked.reason and "prerequisites" in blocked.reason
+    mixed = await run(context(FakeRunner(scenario + STREAM)))
+    assert len(mixed.findings) == 2 and mixed.reason and "prerequisites" in mixed.reason

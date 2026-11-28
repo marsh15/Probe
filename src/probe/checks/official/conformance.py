@@ -65,6 +65,10 @@ class OfficialCheck:
         return "harness-error" in self.check_id
 
     @property
+    def missing_prerequisite(self) -> bool:
+        return self.message.startswith(("Not testable:", "Prerequisite failed:"))
+
+    @property
     def host_rejection(self) -> bool:
         # Some checks describe both the expected status and the response they received.
         status = _RECEIVED_STATUS.search(self.message) or _HTTP_STATUS.search(self.message)
@@ -126,9 +130,12 @@ def parse_stream(text: str) -> Stream:
 
     def flush() -> None:
         nonlocal body
-        if scenario is not None and body:
+        if scenario is not None:
             try:
-                checks.extend(parse_checks(scenario_name(scenario), json.loads("\n".join(body))))
+                data = json.loads("\n".join(body))
+                if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+                    raise ValueError("expected an array of checks")
+                checks.extend(parse_checks(scenario_name(scenario), data))
             except ValueError:
                 nonlocal error
                 error = f"unreadable checks.json for {scenario}"
@@ -140,9 +147,13 @@ def parse_stream(text: str) -> Stream:
         elif (m := _SCENARIO.match(line)) is not None:
             flush()
             scenario = m.group(1)
+            if exit_status is not None:
+                error = "scenario output followed the suite completion marker"
         elif (m := _END.match(line)) is not None:
             flush()
             scenario = None
+            if exit_status is not None:
+                error = "the suite reported completion more than once"
             exit_status = int(m.group(1))
         elif scenario is not None:
             body.append(line)
@@ -227,7 +238,26 @@ class OfficialConformance(Check):
         if not stream.checks:
             return CheckOutcome.error(stream.error or "the conformance run produced no checks")
         failures = [c for c in stream.checks if c.status == "fail"]
-        failed = [c for c in failures if not c.harness_error and not c.host_rejection]
+        harness_errors = [c for c in failures if c.harness_error or c.host_rejection]
+        missing = [c for c in failures if c.missing_prerequisite]
+        failed = [
+            c
+            for c in failures
+            if not (c.harness_error or c.host_rejection or c.missing_prerequisite)
+        ]
+        issues = []
+        if stream.error:
+            issues.append(stream.error)
+        if stream.exit_status is None:
+            issues.append("the suite did not report completion")
+        elif stream.exit_status != 0 and (stream.exit_status != 1 or not failures):
+            issues.append(f"the suite exited with status {stream.exit_status}")
+        if any(c.host_rejection for c in harness_errors):
+            issues.append("the target rejected the suite's HTTP Host")
+        if any(c.harness_error for c in harness_errors):
+            issues.append("the suite's own harness reported errors")
+        if missing:
+            issues.append(f"{len(missing)} suite checks lacked prerequisites")
         findings = [
             make_finding(
                 self,
@@ -246,12 +276,9 @@ class OfficialConformance(Check):
             for c in failed
         ]
         if findings:
-            return CheckOutcome(findings)
-        if stream.error is not None:
-            # Some of the run could not be read, so the passes we did see are not a clean bill.
-            return CheckOutcome.error(stream.error)
-        if any(c.host_rejection for c in failures):
-            return CheckOutcome.error("the target rejected the suite's HTTP Host")
-        if failures:
-            return CheckOutcome.error(f"the suite's own harness reported {len(failures)} error(s)")
+            return CheckOutcome(findings, reason="; ".join(issues) or None)
+        if issues:
+            return CheckOutcome.error("; ".join(issues))
+        if not any(c.status == "pass" for c in stream.checks):
+            return CheckOutcome.na("the suite produced no applicable assertions")
         return CheckOutcome()

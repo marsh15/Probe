@@ -109,7 +109,7 @@ async def _execute(check: Check, ctx: ScanContext) -> CheckResult:
         return error("check reported FAIL without a finding of severity low or higher")
     elif status in (Status.NA, Status.SKIPPED, Status.ERROR) and findings:
         return error(f"check reported {status.value} but returned findings")
-    reason = _clip(outcome.reason) if status in (Status.NA, Status.SKIPPED, Status.ERROR) else None
+    reason = _clip(outcome.reason) if outcome.reason else None
     if status in (Status.NA, Status.SKIPPED, Status.ERROR) and not reason:
         reason = "no reason given"
     return CheckResult(check_id=meta.id, status=status, reason=reason, findings=list(findings))

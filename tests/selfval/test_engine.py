@@ -95,6 +95,7 @@ def test_everything_detected_and_nothing_else_failing_passes(tmp_path: Path) -> 
     wanted = expectations(tmp_path)
     results = [
         done("clean", "stdio", 1),
+        done("clean", "http", 1),
         done("b01", "stdio", 1, "protocol.a"),
         done("b02", "stdio", 1, "schema.c"),
         done("b02", "http", 1, "schema.c"),
@@ -104,6 +105,24 @@ def test_everything_detected_and_nothing_else_failing_passes(tmp_path: Path) -> 
     text = render_markdown(summary, mode="deep", seeds=[1], backend="local")
     assert "Detected 2 of 2" in text and "| b01 | protocol |" in text
     assert summary.by_family == {"protocol": (1, 1), "schema": (1, 1)}
+
+
+@pytest.mark.parametrize("errored_on", ["clean", "b01"])
+def test_check_errors_fail_the_gate_even_when_the_bug_is_detected(
+    tmp_path: Path, errored_on: str
+) -> None:
+    results = [done("clean", "stdio", 1), done("b01", "stdio", 1, "protocol.a")]
+    next(r for r in results if r.job.bug == errored_on).errored = ("schema.z",)
+    summary = judge(expectations(tmp_path), results)
+    assert summary.detected == 1 and not summary.passed
+    rendered = render_markdown(summary, mode="standard", seeds=[1], backend="local")
+    assert f"{errored_on}-stdio-s1: check errors in schema.z" in rendered
+
+
+def test_missing_clean_baseline_fails_the_gate(tmp_path: Path) -> None:
+    summary = judge(expectations(tmp_path), [done("b01", "stdio", 1, "protocol.a")])
+    assert not summary.passed
+    assert summary.clean_problems == ["clean-stdio-s1: missing clean baseline"]
 
 
 def test_unknown_bug_ids_are_a_usage_error() -> None:

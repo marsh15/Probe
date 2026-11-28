@@ -20,5 +20,7 @@
   legacy-only server has lower coverage by design.
 - **Official conformance.** The official MCP suite runs against sandboxed HTTP servers in
   standard and deep mode (`protocol.official.conformance`). Profiles with bearer auth are
-  ineligible because the pinned suite versions cannot take a baseline token. Harness and
-  Host errors do not count as findings. Use `--no-conformance` to skip the suite.
+  ineligible because the pinned suite versions cannot take a baseline token. Harness errors,
+  Host errors and explicitly missing prerequisites affect whether the suite can reach a verdict.
+  A report can retain completed failures alongside a note about incomplete coverage. Use
+  `--no-conformance` to skip the suite.

@@ -40,13 +40,18 @@ class Summary:
             and not self.false_positives
             and not self.unexpected
             and not self.clean_problems
+            and not any(row.problems for row in self.rows)
         )
 
 
-def _incomplete(results: list[JobResult]) -> list[str]:
-    return [
-        f"{r.job.label}: {r.note or r.scan_status}" for r in results if r.scan_status != "completed"
-    ]
+def _problems(results: list[JobResult]) -> list[str]:
+    problems = []
+    for result in results:
+        if result.scan_status != "completed":
+            problems.append(f"{result.job.label}: {result.note or result.scan_status}")
+        if result.errored:
+            problems.append(f"{result.job.label}: check errors in {', '.join(result.errored)}")
+    return problems
 
 
 def judge(expected: dict[str, Expectation], results: list[JobResult]) -> Summary:
@@ -72,12 +77,18 @@ def judge(expected: dict[str, Expectation], results: list[JobResult]) -> Summary
             len(hits),
             len(hits) == len(mine) > 0,
             extra,
-            _incomplete(mine),
+            _problems(mine),
         )
         rows.append(row)
         if extra:
             unexpected[name] = extra
     clean = by_bug.get(CLEAN, [])
+    baselines = {(r.job.transport, r.job.seed) for r in clean}
+    needed = {(r.job.transport, r.job.seed) for r in results if r.job.bug != CLEAN}
+    clean_problems = _problems(clean) + [
+        f"clean-{transport}-s{seed}: missing clean baseline"
+        for transport, seed in sorted(needed - baselines)
+    ]
     false_positives = sorted({c for r in clean for c in r.failed})
     families: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for row in rows:
@@ -90,7 +101,7 @@ def judge(expected: dict[str, Expectation], results: list[JobResult]) -> Summary
         unexpected,
         {f: (d, t) for f, (d, t) in sorted(families.items())},
         rows,
-        _incomplete(clean),
+        clean_problems,
     )
 
 
@@ -122,7 +133,7 @@ def render_markdown(summary: Summary, *, mode: str, seeds: list[int], backend: s
         lines += ["", "False positives: " + ", ".join(summary.false_positives)]
     problems = [p for r in summary.rows for p in r.problems] + summary.clean_problems
     if problems:
-        lines += ["", "Scans that did not complete:", *(f"- {p}" for p in problems)]
+        lines += ["", "Scan problems:", *(f"- {p}" for p in problems)]
     return "\n".join(lines) + "\n"
 
 
@@ -145,6 +156,7 @@ def write_reports(
         "detected": summary.detected,
         "false_positives": summary.false_positives,
         "unexpected": summary.unexpected,
+        "clean_problems": summary.clean_problems,
         "by_family": {f: {"detected": d, "total": t} for f, (d, t) in summary.by_family.items()},
         "bugs": [asdict(r) for r in summary.rows],
         "jobs": [
