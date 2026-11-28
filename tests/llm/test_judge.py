@@ -12,6 +12,7 @@ from probe.llm import FakeJudge, JudgeCache, JudgeError, LlmBudget, LlmBudgetExh
 from probe.llm.anthropic_judge import MAX_TOKENS, MODEL, AnthropicJudge
 from probe.llm.budget import cost_usd, estimate_usd
 from probe.llm.cache import cache_key
+from probe.llm.factory import LlmUnavailable, make_judge
 from probe.llm.judge import SYSTEM_PROMPT, build_prompt, fence, render_user_message
 
 
@@ -59,6 +60,14 @@ class FakeClient:
 
 def judge(tmp_path: Path, client: FakeClient, limit: float = 1.0) -> AnthropicJudge:
     return AnthropicJudge(client, cache=JudgeCache(tmp_path), budget=LlmBudget(limit))
+
+
+@pytest.mark.parametrize("limit", [float("nan"), float("inf"), float("-inf"), -1.0])
+def test_invalid_spending_limits_are_usage_errors_before_client_setup(limit: float) -> None:
+    with pytest.raises(ValueError, match="finite, non-negative"):
+        LlmBudget(limit)
+    with pytest.raises(LlmUnavailable, match="--llm-budget-usd"):
+        make_judge(budget_usd=limit, cache_dir=None, environ={"ANTHROPIC_API_KEY": "test-key"})
 
 
 async def test_request_is_forced_tool_use_at_temperature_zero(tmp_path: Path) -> None:

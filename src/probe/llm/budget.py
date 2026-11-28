@@ -1,5 +1,7 @@
 """A dollar budget for judge calls: estimate before each call, stop when it would not fit."""
 
+import math
+
 # claude-haiku-4-5: US dollars per million tokens.
 INPUT_USD_PER_MTOK = 1.0
 OUTPUT_USD_PER_MTOK = 5.0
@@ -20,8 +22,8 @@ def estimate_usd(prompt_chars: int, max_output_tokens: int) -> float:
 
 class LlmBudget:
     def __init__(self, limit_usd: float) -> None:
-        if limit_usd < 0:
-            raise ValueError("the budget cannot be negative")
+        if not math.isfinite(limit_usd) or limit_usd < 0:
+            raise ValueError("the budget must be a finite, non-negative amount")
         self.limit_usd = limit_usd
         self.spent_usd = 0.0
 

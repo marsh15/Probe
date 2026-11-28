@@ -28,8 +28,10 @@ def make_judge(
     key = env.get(KEY_VARIABLE)
     if not key:
         raise LlmUnavailable(f"--llm needs {KEY_VARIABLE} in the environment")
-    if budget_usd < 0:
-        raise LlmUnavailable("--llm-budget-usd cannot be negative")
+    try:
+        budget = LlmBudget(budget_usd)
+    except ValueError as exc:
+        raise LlmUnavailable(f"--llm-budget-usd: {exc}") from None
     try:
         import anthropic
     except ImportError as exc:
@@ -37,6 +39,4 @@ def make_judge(
             "--llm needs the anthropic package: pip install 'probe-mcp[llm]'"
         ) from exc
     client = anthropic.AsyncAnthropic(api_key=key)
-    return AnthropicJudge(
-        client, cache=JudgeCache(cache_dir), budget=LlmBudget(budget_usd), redactor=redactor
-    )
+    return AnthropicJudge(client, cache=JudgeCache(cache_dir), budget=budget, redactor=redactor)
