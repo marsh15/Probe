@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="547" viewBox="0 0 1000 547" role="img" aria-labelledby="title description">
+<title id="title">How a Probe scan works</title>
+<desc id="description">The CLI and self-validation feed the scan engine. The engine coordinates checks and reaches the MCP server through runners and the wire client. Docker fixtures support container runs. Check outcomes flow to scoring and reports.</desc>
+<rect width="1000" height="547" rx="18" fill="#fbfaf7"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 1 L 8.4 5 L 1 9" fill="none" stroke="#48575f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g font-family="system-ui, sans-serif">
+<text x="28" y="55" font-size="32" font-weight="690" fill="#1e2b32">
+<tspan x="28" dy="0">How a Probe scan works</tspan>
+</text>
+<path d="M 30 69 Q 204 72 410 67" fill="none" stroke="#91b9a9" stroke-width="3" stroke-linecap="round"/>
+<polyline points="319,153 347,153" fill="none" stroke="#48575f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="649,153 677,153" fill="none" stroke="#48575f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<polyline points="500,211 500,262" fill="none" stroke="#48575f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<polyline points="830,211 830,262" fill="none" stroke="#48575f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="500,378 500,429" fill="none" stroke="#48575f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<polyline points="320,301 337,301 337,185 347,185" fill="none" stroke="#48575f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="5 5"/>
+<polyline points="319,483 337,483 337,351 347,351" fill="none" stroke="#48575f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="5 5"/>
+<rect x="28" y="106" width="284" height="94" rx="13" fill="#e9eef6" stroke="#526a89" stroke-width="1.8"/>
+<path d="M 42 107.5 Q 143 103.6 297 107 M 43 198.9 Q 188 201.6 298 199.2" fill="none" stroke="#526a89" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="44" y="139" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="44" dy="0">CLI &amp; profiles</tspan>
+</text>
+<text x="44" y="167" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="44" dy="0">Mode, target, configuration</tspan>
+</text>
+<rect x="358" y="106" width="284" height="94" rx="13" fill="#dcefe9" stroke="#387665" stroke-width="1.8"/>
+<path d="M 372 107.5 Q 473 103.6 627 107 M 373 198.9 Q 518 201.6 628 199.2" fill="none" stroke="#387665" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="374" y="139" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="374" dy="0">Scan engine</tspan>
+</text>
+<text x="374" y="167" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="374" dy="0">Discover, classify, schedule</tspan>
+</text>
+<rect x="688" y="106" width="284" height="94" rx="13" fill="#f8e8d0" stroke="#956c39" stroke-width="1.8"/>
+<path d="M 702 107.5 Q 803 103.6 957 107 M 703 198.9 Q 848 201.6 958 199.2" fill="none" stroke="#956c39" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="704" y="139" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="704" dy="0">Check catalog</tspan>
+</text>
+<text x="704" y="167" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="704" dy="0">Protocol, schema, behavior,</tspan>
+<tspan x="704" dy="21.25">safety and operability</tspan>
+</text>
+<rect x="28" y="273" width="284" height="94" rx="13" fill="#e9eef6" stroke="#526a89" stroke-width="1.8"/>
+<path d="M 42 274.5 Q 143 270.6 297 274 M 43 365.9 Q 188 368.6 298 366.2" fill="none" stroke="#526a89" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="44" y="306" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="44" dy="0">Self-validation</tspan>
+</text>
+<text x="44" y="334" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="44" dy="0">Reference server and</tspan>
+<tspan x="44" dy="21.25">expected outcomes</tspan>
+</text>
+<rect x="358" y="273" width="284" height="94" rx="13" fill="#dcefe9" stroke="#387665" stroke-width="1.8"/>
+<path d="M 372 274.5 Q 473 270.6 627 274 M 373 365.9 Q 518 368.6 628 366.2" fill="none" stroke="#387665" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="374" y="306" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="374" dy="0">Runners &amp; wire client</tspan>
+</text>
+<text x="374" y="334" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="374" dy="0">Manage the target and</tspan>
+<tspan x="374" dy="21.25">exchange MCP messages</tspan>
+</text>
+<rect x="688" y="273" width="284" height="94" rx="13" fill="#e8e5f2" stroke="#685c87" stroke-width="1.8"/>
+<path d="M 702 274.5 Q 803 270.6 957 274 M 703 365.9 Q 848 368.6 958 366.2" fill="none" stroke="#685c87" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="704" y="306" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="704" dy="0">Scoring &amp; reports</tspan>
+</text>
+<text x="704" y="334" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="704" dy="0">Grade, coverage and</tspan>
+<tspan x="704" dy="21.25">evidence artifacts</tspan>
+</text>
+<rect x="28" y="440" width="284" height="94" rx="13" fill="#e9eef6" stroke="#526a89" stroke-width="1.8"/>
+<path d="M 42 441.5 Q 143 437.6 297 441 M 43 532.9 Q 188 535.6 298 533.2" fill="none" stroke="#526a89" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="44" y="473" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="44" dy="0">Docker fixtures</tspan>
+</text>
+<text x="44" y="501" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="44" dy="0">Isolated test services</tspan>
+<tspan x="44" dy="21.25">and seeded data</tspan>
+</text>
+<rect x="358" y="440" width="284" height="94" rx="13" fill="#f8e8d0" stroke="#956c39" stroke-width="1.8"/>
+<path d="M 372 441.5 Q 473 437.6 627 441 M 373 532.9 Q 518 535.6 628 533.2" fill="none" stroke="#956c39" stroke-opacity=".46" stroke-width="1.1" stroke-linecap="round"/>
+<text x="374" y="473" font-size="22" font-weight="690" fill="#1e2b32">
+<tspan x="374" dy="0">MCP target</tspan>
+</text>
+<text x="374" y="501" font-size="17" font-weight="430" fill="#48575f">
+<tspan x="374" dy="0">Local stdio, HTTP endpoint,</tspan>
+<tspan x="374" dy="21.25">or Docker container</tspan>
+</text>
+</g>
+</svg>

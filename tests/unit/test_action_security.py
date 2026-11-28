@@ -11,6 +11,34 @@ def badge_step() -> dict[str, str]:
     return next(s for s in action["runs"]["steps"] if s.get("name") == "Publish the badge")
 
 
+def test_failed_scan_does_not_consume_artifacts_from_the_workspace(tmp_path: Path):
+    action = yaml.safe_load(Path("integrations/github-action/action.yml").read_text())
+    script = next(s["run"] for s in action["runs"]["steps"] if s.get("id") == "run")
+    stale = tmp_path / "probe-out"
+    stale.mkdir()
+    (stale / "report.json").write_text('{"score":{"grade":"A","overall":100}}\n')
+    (stale / "report.sarif").touch()
+    (stale / "badge.json").touch()
+    binary = tmp_path / "probe"
+    binary.write_text("#!/bin/bash\nexit 2\n")
+    binary.chmod(0o755)
+    output = tmp_path / "output"
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(output),
+    }
+    result = subprocess.run(  # noqa: S603
+        ["/bin/bash", "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert values["exit_code"] == "2"
+    assert not {"grade", "score", "has_report", "has_sarif", "has_badge"} & values.keys()
+    directory = Path(values["report_dir"])
+    assert directory.parent == tmp_path and directory != stale and not list(directory.iterdir())
+
+
 def test_badge_publishing_is_default_branch_only_in_temporary_clone():
     step = badge_step()
     assert (
@@ -55,6 +83,7 @@ def test_publishing_only_updates_the_badge_on_an_allowed_branch(tmp_path: Path, 
         "GH_TOKEN": "local-fixture",
         "GITHUB_REPOSITORY": "owner/repo",
         "RUNNER_TEMP": str(tmp_path),
+        "REPORT_DIR": str(out),
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": f"url.{remote}.insteadOf",
         "GIT_CONFIG_VALUE_0": "https://x-access-token:local-fixture@github.com/owner/repo.git",

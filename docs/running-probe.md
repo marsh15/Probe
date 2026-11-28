@@ -38,6 +38,10 @@ overall score, coverage, grade caps, pass/fail/n/a/skipped/error counts per fami
 Strings from the server are
 stripped of terminal control codes before they are printed.
 
+Use a fresh `--out` directory to retain each run's artifacts. If that directory contains a
+plaintext `trace.jsonl` from an active or interrupted run, Probe preserves it and exits with
+a usage error.
+
 Scores use catalog severity weights and count each failed check once. Coverage measures how
 much of the registered catalog was judged for the target transport. A high grade with low
 coverage offers limited evidence; a scan with no applicable weighted checks stays ungraded.

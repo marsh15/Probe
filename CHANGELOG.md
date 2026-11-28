@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Isolate each GitHub Action scan's artifacts and require an exact cache hit for comparisons.
+- Keep missing findings unverified in report diffs unless their check passed in the later scan.
+- Bound sandboxed HTTP readiness by the startup deadline and avoid buffering response bodies.
+- Reject timeout settings that produce non-finite deadlines.
+- Preserve active or interrupted traces when a new scan tries to reuse their output directory.
 - Report incomplete official conformance runs and missing prerequisites without treating them as completed assertions. Preserve the selected suite image in reproduction bundles.
 - Fail self-validation on check errors and missing clean baselines.
 - Update only `badge.json` when publishing a badge and reject the default branch as a destination.

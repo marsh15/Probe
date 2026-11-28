@@ -7,7 +7,6 @@ client talks to that port. Each target instance gets a relay pinned to its inspe
 
 import asyncio
 import contextlib
-import time
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -120,24 +119,28 @@ class ContainerHttpRunner(ContainerRunner):
         The relay accepts connections before the target is listening, so a TCP connect proves
         nothing; an HTTP response (even 404 or 405) proves a server is there.
         """
-        deadline = time.monotonic() + self.startup_timeout_s
-        async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
-            while True:
-                self._check_deadline()
-                try:
-                    await client.get(url)
-                    return
-                except httpx.HTTPError:
-                    pass
-                await _docker(container.reload)
-                if container.attrs.get("State", {}).get("Running") is False:
-                    tail = await self._container_logs(container)
-                    raise TargetUnavailable(f"the target exited before it was ready: {tail}")
-                if time.monotonic() >= deadline:
-                    raise TargetUnavailable(
-                        f"the target did not answer HTTP within {self.startup_timeout_s:g} s"
-                    )
-                await asyncio.sleep(_PROBE_INTERVAL_S)
+        try:
+            async with (
+                asyncio.timeout(self.startup_timeout_s),
+                httpx.AsyncClient(timeout=2.0, trust_env=False) as client,
+            ):
+                while True:
+                    self._check_deadline()
+                    try:
+                        # Headers establish readiness. The response body is untrusted and unused.
+                        async with client.stream("GET", url):
+                            return
+                    except httpx.HTTPError:
+                        pass
+                    await _docker(container.reload)
+                    if container.attrs.get("State", {}).get("Running") is False:
+                        tail = await self._container_logs(container)
+                        raise TargetUnavailable(f"the target exited before it was ready: {tail}")
+                    await asyncio.sleep(_PROBE_INTERVAL_S)
+        except TimeoutError:
+            raise TargetUnavailable(
+                f"the target did not answer HTTP within {self.startup_timeout_s:g} s"
+            ) from None
 
     @staticmethod
     async def _container_logs(container: Any) -> str:

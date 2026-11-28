@@ -54,6 +54,14 @@ def test_close_gzips_and_removes_the_plain_file(tmp_path: Path) -> None:
         rec.record("c2s", "stdio", {})
 
 
+def test_recorder_preserves_an_existing_unfinished_trace(tmp_path: Path) -> None:
+    path = tmp_path / "trace.jsonl"
+    path.write_bytes(b'{"seq":0,"body":"earlier scan"}\n')
+    with pytest.raises(FileExistsError):
+        Recorder(path)
+    assert path.read_bytes() == b'{"seq":0,"body":"earlier scan"}\n'
+
+
 def test_auth_headers_and_passed_secrets_are_redacted(tmp_path: Path) -> None:
     rec = Recorder(tmp_path / "trace.jsonl", secrets=["real-token-123"])
     rec.record(

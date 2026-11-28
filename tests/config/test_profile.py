@@ -93,6 +93,7 @@ def test_the_hash_depends_on_content_not_key_order() -> None:
         ("target: {transport: http, http: {port: 0}}", "target.http.port"),
         ("target: {transport: http, http: {path: mcp}}", "must start with /"),
         ("target: {startup_timeout_s: 0}", "startup_timeout_s"),
+        ("target: {startup_timeout_s: .inf}", "startup_timeout_s"),
         ("tools: {x: {kind: big}}", "tools.x.kind"),
         ("tools: {x: {surprise: 1}}", "tools.x.surprise"),
         ("inputs: {x: {a: 1}}", "inputs.x"),  # must be a list of argument objects

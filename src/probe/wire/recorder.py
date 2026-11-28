@@ -104,7 +104,8 @@ class Recorder:
         self.records_dropped = 0
         self._seq = 0
         self._context: dict[str, Any] = {"check_id": None, "case_id": None, "round": None}
-        self._file: BinaryIO | None = path.open("ab")
+        # An existing plaintext trace belongs to an active or interrupted scan.
+        self._file: BinaryIO | None = path.open("xb")
         self.capped = False
 
     def set_context(

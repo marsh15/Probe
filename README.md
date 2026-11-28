@@ -1,54 +1,79 @@
-# Probe: MCP Server Test Suite
+# Probe
 
-A behavioral, safety and operability test suite for MCP servers. Probe calls a server's tools
-the way an agent (or an attacker) would, inside a sandbox when you give it an image, and
-reports what it found with evidence and **one command that reproduces each finding**. Its own
-accuracy is measured too: it is run against a reference server with known injected bugs, and
-the detection rate and false-positive count are published.
+Probe is a Python CLI for evaluating the protocol, schemas, behavior, safety, and operability
+of Model Context Protocol (MCP) servers. It records check outcomes and evidence, then reports
+an overall grade and how much of the check catalog the run covered.
 
-**Status: pre-alpha.** No issues found by Probe is not a security guarantee; see
-[limitations.md](docs/limitations.md).
+**Pre-alpha.** The fast self-validation subset has passed. The full nightly accuracy run
+has yet to produce a completed report. See the
+[roadmap](ROADMAP.md) and [limitations](docs/limitations.md) for the current status.
 
 ## Quickstart
 
-Until the first PyPI release, run Probe from a checkout with `uv sync --locked` and use
-`uv run probe` in the examples below.
+You need Python 3.12 or later and [uv](https://docs.astral.sh/uv/). From the repository root,
+install the locked dependencies and open a sample report. These commands use files in the
+checkout.
 
-```text
-# after the first PyPI release
-uv tool install probe-mcp          # or: pipx install probe-mcp
-
-# a local stdio server: put its command after --
-probe run --out probe-out -- npx -y @modelcontextprotocol/server-everything
-
-# a running HTTP server you own
-probe run --url http://127.0.0.1:3000/mcp
-
-# a server in the sandbox (needs Docker)
-probe run --image my-server:latest
+```sh
+uv sync --locked
+uv run --locked probe version
+uv run --locked probe profile validate profiles/refserver-local.yaml
+uv run --locked probe report tests/report/data/clean.json --format html --out probe-example.html
 ```
 
-You get a console summary, `probe-out/report.json` and `probe-out/report.html` (a single file
-you can open or attach to a bug report). The exit code is 1 if there is a finding at
-`--fail-on` (default `high`) or above.
+Open `probe-example.html` in a browser. The sample includes the grade, coverage, tool inventory,
+and individual check statuses. For server requirements and the available runtime options, see
+the [CLI reference](docs/cli.md) and [profile guide](docs/profiles.md).
 
-```text
-probe repro probe-out/report.json --finding <id>      # run one finding again
-probe report probe-out/report.json --format sarif     # code-scanning output
-probe diff before/report.json after/report.json       # what changed
-```
+## What Probe reports
 
-## Where to read more
+| Output | What it contains |
+| --- | --- |
+| JSON and standalone HTML | Check statuses, findings, evidence, and scan metadata |
+| Grade and coverage | Performance on checks with a verdict and the weighted share of the catalog that reached one |
+| SARIF, Markdown, and badge JSON | Code scanning, CI summaries, and badges |
+| Report diff | Changes in score and coverage, new findings, and prior findings that are fixed or unverified |
 
-- [docs/cli.md](docs/cli.md): every command and option.
-- [docs/profiles.md](docs/profiles.md): tell Probe about your server (tool kinds, known-good inputs, fixtures).
-- [docs/scoring.md](docs/scoring.md): how the grade and coverage are computed.
-- [docs/report.md](docs/report.md), [docs/repro.md](docs/repro.md), [docs/llm.md](docs/llm.md).
-- [docs/checks.md](docs/checks.md): every check, with why it matters and how to fix it.
-- [docs/selfval.md](docs/selfval.md): how Probe measures its own accuracy.
-- [docs/faq.md](docs/faq.md) and [docs/limitations.md](docs/limitations.md).
+The [scoring guide](docs/scoring.md) explains weights, grade caps, and how skipped checks and
+errors affect coverage. Review a report and its evidence before sharing it. The
+[report guide](docs/report.md) describes the formats and their contents.
+
+## Architecture
+
+![Probe architecture. The CLI and self-validation feed the scan engine, which runs checks and reaches the MCP server through a runner and the wire client. Scoring and reporting turn outcomes into artifacts.](docs/architecture.svg)
+
+[Download the editable Excalidraw diagram](docs/architecture.excalidraw)
+
+The engine loads the profile and mode, starts the target, negotiates the protocol era, discovers
+and classifies tools, and runs eligible checks in phase order. Runners support local stdio,
+streamable HTTP, and Docker. Docker runs can use isolated fixtures. The official conformance
+suite is available for eligible sandboxed HTTP runs, and the optional model judge is a separate
+experiment whose results do not affect scoring. [Docker sandbox](docs/sandbox-core.md),
+[optional model judge](docs/llm.md)
+
+## Repository layout
+
+| Path | Responsibility |
+| --- | --- |
+| [`src/probe/cli`](src/probe/cli), [`config`](src/probe/config), [`engine`](src/probe/engine) | CLI, profiles, scan modes, and orchestration |
+| [`src/probe/runners`](src/probe/runners), [`wire`](src/probe/wire), [`sandbox`](src/probe/sandbox) | Target lifecycle, protocol transport, and Docker isolation |
+| [`src/probe/checks`](src/probe/checks), [`classify`](src/probe/classify), [`schema`](src/probe/schema) | Check catalog, tooling metadata, and schema handling |
+| [`src/probe/report`](src/probe/report), [`scoring`](src/probe/scoring), [`repro`](src/probe/repro) | Report formats, grades, and evidence bundles |
+| [`src/probe/selfval`](src/probe/selfval), [`reference/refserver`](reference/refserver), [`fixtures_runtime`](fixtures_runtime) | Self-validation, reference implementation, and sandbox fixture services |
+| [`tests`](tests), [`schemas`](schemas), [`integrations/github-action`](integrations/github-action) | Automated tests, exported JSON schemas, and the draft CI integration |
 
 ## Development
 
-See [ROADMAP.md](ROADMAP.md) for the stages and what "done" means for each, and
-[CHANGELOG.md](CHANGELOG.md) for changes.
+```sh
+make check
+make docs-check
+uv run --locked python scripts/export_schemas.py --check
+```
+
+`make check` runs linting, formatting checks, type checks, the non-Docker tests, and the fixture
+runtime tests. Docker-backed tests are available through `make e2e` and require local images.
+[Contributing](CONTRIBUTING.md), [sandbox setup](docs/sandbox-core.md), [self-validation](docs/selfval.md)
+
+For implementation details, see the [check catalog](docs/checks.md) and
+[wire client guide](docs/wire-client.md).
+See the [changelog](CHANGELOG.md), [security policy](SECURITY.md), and [Apache 2.0 license](LICENSE).

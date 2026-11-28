@@ -167,6 +167,34 @@ def test_diff_back_shows_fixed_findings_and_no_new_ones() -> None:
     assert diff["score"]["overall"]["delta"] == 15.1
 
 
+@pytest.mark.parametrize("status", ["skipped", "error", "not_applicable", "fail", None])
+def test_diff_preserves_findings_when_the_head_check_did_not_pass(status: str | None) -> None:
+    base = load("buggy")
+    clean_ids = {finding.finding_id for finding in load("clean").findings}
+    check_ids = {
+        finding.check_id for finding in base.findings if finding.finding_id not in clean_ids
+    }
+
+    def change(data: dict[str, Any]) -> None:
+        if status is None:
+            data["scan"]["status"] = "target_unavailable"
+            data["results"] = []
+            data["findings"] = []
+        else:
+            for row in data["results"]:
+                if row["check_id"] in check_ids:
+                    row["status"] = status
+
+    result = diff_reports(base, edit("clean", change))
+    assert result["fixed"] == []
+    assert {row["finding_id"] for row in result["unverified"]} == {
+        finding.finding_id
+        for finding in base.findings
+        if status is None or finding.finding_id not in clean_ids
+    }
+    assert "### Unverified findings" in render_diff_md(result)
+
+
 def test_diff_of_a_report_with_itself_is_empty() -> None:
     diff = diff_reports(load("buggy"), load("buggy"))
     assert diff["new"] == diff["fixed"] == [] and diff["score"]["overall"]["delta"] == 0

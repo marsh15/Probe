@@ -38,4 +38,5 @@ one format from a finished `report.json`) produces:
 
 `probe diff BASE.json HEAD.json [--format md|json]` shows the score change, new findings and
 fixed findings. Findings are matched by check, tool and case, so a rebuilt image does not make
-every finding look new.
+every finding look new. An absent finding counts as fixed when its check passed in the later
+completed scan. Other absent findings are reported as unverified.

@@ -109,7 +109,7 @@ def test_action_has_the_documented_inputs_and_outputs() -> None:
     } <= set(action["inputs"])  # fmt: skip
     assert action["inputs"]["mode"]["default"] == "quick"
     assert action["inputs"]["fail-on"]["default"] == "high"
-    assert set(action["outputs"]) == {"grade", "score", "exit-code"}
+    assert set(action["outputs"]) == {"grade", "score", "exit-code", "report-dir"}
     assert action["runs"]["using"] == "composite"
 
 
@@ -126,6 +126,15 @@ def test_action_fails_the_job_only_after_uploading_and_uses_probes_exit_code() -
     names = [s.get("name") or s.get("uses") for s in steps]
     assert names.index("Scan") < names.index("Fail the job if Probe did") == len(steps) - 1
     assert "set +e" in next(s for s in steps if s.get("name") == "Scan")["run"]
+
+
+def test_base_report_comparison_uses_the_same_cache_path_and_requires_an_exact_hit() -> None:
+    steps = load_action()["runs"]["steps"]
+    caches = [step for step in steps if step.get("uses", "").startswith("actions/cache/")]
+    assert len(caches) == 2
+    assert caches[0]["with"]["path"] == caches[1]["with"]["path"]
+    compare = next(step for step in steps if step.get("name") == "Compare with the base branch")
+    assert "steps.base-report.outputs.cache-hit == 'true'" in compare["if"]
 
 
 def test_selftest_expects_clean_to_pass_and_buggy_to_fail() -> None:
@@ -151,6 +160,7 @@ def _run_scan_step(
         "PATH": f"{fake.parent}:{os.environ['PATH']}",
         "ARGS_OUT": str(args_out),
         "GITHUB_OUTPUT": str(out),
+        "RUNNER_TEMP": str(tmp_path),
         "IN_MODE": "quick",
         "IN_FAIL_ON": "high",
         "IN_SARIF_ANCHOR": "README.md",

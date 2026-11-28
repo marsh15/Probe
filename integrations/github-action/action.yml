@@ -65,6 +65,9 @@ outputs:
   exit-code:
     description: Probe's exit code.
     value: ${{ steps.run.outputs.exit_code }}
+  report-dir:
+    description: Directory containing this invocation's artifacts on the runner.
+    value: ${{ steps.run.outputs.report_dir }}
 
 runs:
   using: composite
@@ -118,7 +121,9 @@ runs:
         IN_TARGET_ENV: ${{ inputs.target-env }}
         USE_SANDBOX: ${{ steps.sandbox.outputs.use }}
       run: |
-        args=(run --out probe-out --format json,html,sarif,md,badge
+        report_dir=$(mktemp -d "$RUNNER_TEMP/probe-out.XXXXXX")
+        echo "report_dir=$report_dir" >> "$GITHUB_OUTPUT"
+        args=(run --out "$report_dir" --format json,html,sarif,md,badge
               --mode "$IN_MODE" --fail-on "$IN_FAIL_ON" --sarif-anchor "$IN_SARIF_ANCHOR")
         if [ -n "$IN_PROFILE" ]; then args+=(--profile "$IN_PROFILE"); fi
         if [ "$IN_MIN_SCORE" != "0" ] && [ -n "$IN_MIN_SCORE" ]; then args+=(--min-score "$IN_MIN_SCORE"); fi
@@ -144,68 +149,83 @@ runs:
         code=$?
         set -e
         echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-        if [ -f probe-out/report.json ]; then
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+        if [ -f "$report_dir/report.sarif" ]; then echo 'has_sarif=true' >> "$GITHUB_OUTPUT"; fi
+        if [ -f "$report_dir/badge.json" ]; then echo 'has_badge=true' >> "$GITHUB_OUTPUT"; fi
+        if [ -f "$report_dir/report.json" ]; then
+          echo 'has_report=true' >> "$GITHUB_OUTPUT"
+          python3 - "$report_dir/report.json" <<'PY' >> "$GITHUB_OUTPUT"
         import json
-        score = json.load(open("probe-out/report.json"))["score"]
+        import sys
+        with open(sys.argv[1], encoding="utf-8") as report:
+            score = json.load(report)["score"]
         print(f"grade={score['grade'] or ''}")
         print(f"score={'' if score['overall'] is None else score['overall']}")
         PY
         fi
 
     - uses: actions/upload-artifact@v4
-      if: always()
+      if: always() && steps.run.outputs.report_dir != ''
       with:
         name: probe-report
-        path: probe-out/
+        path: ${{ steps.run.outputs.report_dir }}/
         if-no-files-found: ignore
 
     - uses: github/codeql-action/upload-sarif@v3
-      if: always() && inputs.sarif == 'true' && hashFiles('probe-out/report.sarif') != ''
+      if: always() && inputs.sarif == 'true' && steps.run.outputs.has_sarif == 'true'
       with:
-        sarif_file: probe-out/report.sarif
+        sarif_file: ${{ steps.run.outputs.report_dir }}/report.sarif
         category: probe
 
     - name: Summary
-      if: always()
+      if: always() && steps.run.outputs.report_dir != ''
       shell: bash
+      env:
+        REPORT_DIR: ${{ steps.run.outputs.report_dir }}
       run: |
-        if [ -f probe-out/summary.md ]; then cat probe-out/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ -f "$REPORT_DIR/summary.md" ]; then
+          cat "$REPORT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
 
     - name: Restore the base branch's report
-      if: always() && github.event_name == 'pull_request' && inputs.compare-base == 'true'
+      id: base-report
+      if: always() && github.event_name == 'pull_request' && inputs.compare-base == 'true' && steps.run.outputs.has_report == 'true'
       uses: actions/cache/restore@v4
       with:
-        path: probe-base
+        path: ${{ runner.temp }}/probe-compare/report.json
         key: probe-report-${{ github.event.pull_request.base.sha }}
 
     - name: Compare with the base branch
-      if: always() && github.event_name == 'pull_request' && inputs.compare-base == 'true'
+      if: always() && steps.base-report.outputs.cache-hit == 'true'
       shell: bash
+      env:
+        REPORT_DIR: ${{ steps.run.outputs.report_dir }}
       run: |
-        if [ -f probe-base/report.json ] && [ -f probe-out/report.json ]; then
-          probe diff probe-base/report.json probe-out/report.json >> "$GITHUB_STEP_SUMMARY" || true
-        fi
+        probe diff "$RUNNER_TEMP/probe-compare/report.json" "$REPORT_DIR/report.json" >> "$GITHUB_STEP_SUMMARY" || true
 
     - name: Keep this report for the next pull request
-      if: always() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+      id: stage-report
+      if: always() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.run.outputs.has_report == 'true'
       shell: bash
+      env:
+        REPORT_DIR: ${{ steps.run.outputs.report_dir }}
       run: |
-        mkdir -p probe-save && cp probe-out/report.json probe-save/ 2>/dev/null || true
+        mkdir -p "$RUNNER_TEMP/probe-compare"
+        cp "$REPORT_DIR/report.json" "$RUNNER_TEMP/probe-compare/report.json"
 
     - uses: actions/cache/save@v4
-      if: always() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && hashFiles('probe-save/report.json') != ''
+      if: always() && steps.stage-report.outcome == 'success'
       with:
-        path: probe-save
+        path: ${{ runner.temp }}/probe-compare/report.json
         key: probe-report-${{ github.sha }}
 
     - name: Publish the badge
-      if: always() && inputs.badge == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && hashFiles('probe-out/badge.json') != ''
+      if: always() && inputs.badge == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.run.outputs.has_badge == 'true'
       shell: bash
       env:
         BADGE_BRANCH: ${{ inputs.badge-branch }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         GH_TOKEN: ${{ github.token }}
+        REPORT_DIR: ${{ steps.run.outputs.report_dir }}
       run: |
         set -e
         if [ "$BADGE_BRANCH" = "$DEFAULT_BRANCH" ] || ! git check-ref-format "refs/heads/$BADGE_BRANCH"; then
@@ -214,7 +234,7 @@ runs:
         fi
         badge_dir=$(mktemp -d "$RUNNER_TEMP/probe-badge.XXXXXX")
         trap 'rm -rf "$badge_dir"' EXIT
-        cp probe-out/badge.json "$badge_dir/badge-new.json"
+        cp "$REPORT_DIR/badge.json" "$badge_dir/badge-new.json"
         git clone --no-checkout "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$badge_dir/repo"
         cd "$badge_dir/repo"
         git config user.name "probe-badge"

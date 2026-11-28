@@ -84,6 +84,9 @@ def test_an_unavailable_target_exits_3_with_a_report(tmp_path: Path) -> None:
     ("args", "fragment"),
     [
         (["--mode", "warp"], "unknown mode"),
+        (["--timeout-scale", "nan"], "positive, finite deadline"),
+        (["--timeout-scale", "inf"], "positive, finite deadline"),
+        (["--timeout-scale", "0"], "positive, finite deadline"),
         (["--era", "ancient"], "unknown era"),
         (["--fail-on", "sometimes"], "--fail-on"),
         (["--format", "xml"], "unknown"),
@@ -107,6 +110,17 @@ def test_short_secrets_are_refused_before_writing_scan_files(tmp_path: Path, sec
     assert "marked secrets must contain at least 4 characters" in result.output
     assert not list(tmp_path.rglob("trace.jsonl*"))
     assert not list(tmp_path.rglob("report.json"))
+
+
+def test_existing_unfinished_trace_is_a_usage_error(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    trace = out / "trace.jsonl"
+    trace.write_text("unfinished trace\n")
+    result = run(tmp_path)
+    assert result.exit_code == 2
+    assert "Choose a fresh --out directory" in result.output
+    assert trace.read_text() == "unfinished trace\n"
 
 
 def test_a_non_local_url_needs_permission(tmp_path: Path) -> None:

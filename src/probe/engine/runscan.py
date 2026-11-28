@@ -297,7 +297,10 @@ def _key(cfg: RunConfig, profile_hash: str, sandboxed: bool) -> str:
 async def run_scan(cfg: RunConfig) -> ScanReport:
     if cfg.scoring_profile not in ("full", "public-interim"):
         raise UsageError(f"unknown scoring_profile {cfg.scoring_profile!r}")
-    settings = settings_for(cfg.mode, cfg.timeout_scale)
+    try:
+        settings = settings_for(cfg.mode, cfg.timeout_scale)
+    except ValueError as exc:
+        raise UsageError(str(exc)) from exc
     judge = cfg.judge
     resolved, environ = _resolve(cfg)
     secrets = _secrets(cfg, resolved, environ)
@@ -312,7 +315,12 @@ async def run_scan(cfg: RunConfig) -> ScanReport:
         except LlmUnavailable as exc:
             raise UsageError(str(exc)) from exc
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
-    recorder = Recorder(cfg.out_dir / TRACE_FILE, secrets=secrets)
+    try:
+        recorder = Recorder(cfg.out_dir / TRACE_FILE, secrets=secrets)
+    except FileExistsError as exc:
+        raise UsageError(
+            f"{cfg.out_dir / TRACE_FILE} already exists. Choose a fresh --out directory."
+        ) from exc
     scan_id = uuid.uuid4().hex[:12]
     runner: Runner | None = None
     started = datetime.now(UTC)

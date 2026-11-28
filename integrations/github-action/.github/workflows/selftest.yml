@@ -36,6 +36,8 @@ jobs:
           target-env: |
             PROBE_REF_BUGS=b31,b17
       - name: It must fail, and name the injected bugs' checks
+        env:
+          REPORT_DIR: ${{ steps.scan.outputs.report-dir }}
         run: |
           test "${{ steps.scan.outcome }}" = "failure"
-          grep -q '"ruleId": "safety.ssrf_blocked"' probe-out/report.sarif
+          grep -q '"ruleId": "safety.ssrf_blocked"' "$REPORT_DIR/report.sarif"

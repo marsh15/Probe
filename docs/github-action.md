@@ -1,7 +1,7 @@
 # GitHub Action
 
-The action lives in [integrations/github-action](../integrations/github-action/README.md) and is
-published from its own repository so that `uses: OWNER/probe-action@v1` works.
+The draft action lives in [integrations/github-action](../integrations/github-action/README.md).
+After publishing it in its own repository, use `OWNER/probe-action@v1`.
 
 ```yaml
 permissions:
@@ -23,6 +23,9 @@ summary, and on pull requests add a diff against the last scan of the base branc
 Actions cache). The job fails with Probe's exit code, so a finding at or above `fail-on`
 (default `high`) fails the pull request. See [cli.md](cli.md) for the exit codes and
 [report.md](report.md) for the outputs.
+
+Each invocation writes to a fresh directory under the runner's temporary directory. Use the
+`report-dir` output to read the current invocation's files from another step in the same job.
 
 ## Publishing it (repository owner)
 

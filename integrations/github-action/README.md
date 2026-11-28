@@ -15,7 +15,8 @@ Give the job `permissions: security-events: write` for SARIF (and `contents: wri
 badge). Inputs: `command`, `url`, `image`, `profile`, `mode` (default `quick`), `fail-on`
 (default `high`), `min-score`, `sandbox` (`auto`), `sarif`, `sarif-anchor`, `badge`,
 `badge-branch`, `probe-version`, `compare-base`, `target-env`, `llm`. Outputs: `grade`,
-`score`, `exit-code`.
+`score`, `exit-code`, `report-dir`. Use `report-dir` to access this scan's files in later
+steps of the same job.
 
 - The sandbox runs only on Linux runners with Docker, and only when an `image` is given.
   Without it, the checks that need canaries and file diffs are skipped (see

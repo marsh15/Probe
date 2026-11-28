@@ -6,7 +6,7 @@ identity, so a rebuilt image gets new ids for the same problems.
 
 from typing import Any
 
-from probe.engine.outcomes import Finding
+from probe.engine.outcomes import Finding, Status
 from probe.report.markdown import top_findings
 from probe.report.models import ScanReport
 from probe.report.text import md_text
@@ -36,7 +36,12 @@ def diff_reports(base: ScanReport, head: ScanReport) -> dict[str, Any]:
     base_keys = {_key(f) for f in base.findings}
     head_keys = {_key(f) for f in head.findings}
     new = [f for f in top_findings(head.findings) if _key(f) not in base_keys]
-    fixed = [f for f in top_findings(base.findings) if _key(f) not in head_keys]
+    missing = [f for f in top_findings(base.findings) if _key(f) not in head_keys]
+    passed = {
+        row.check_id
+        for row in head.results
+        if head.scan.status == "completed" and row.status is Status.PASS
+    }
     families = {
         family.value: _change(
             base.score.families[family].score if family in base.score.families else None,
@@ -54,7 +59,8 @@ def diff_reports(base: ScanReport, head: ScanReport) -> dict[str, Any]:
             "families": families,
         },
         "new": [_summary(f) for f in new],
-        "fixed": [_summary(f) for f in fixed],
+        "fixed": [_summary(f) for f in missing if f.check_id in passed],
+        "unverified": [_summary(f) for f in missing if f.check_id not in passed],
         "unchanged": len(base_keys & head_keys),
     }
 
@@ -100,5 +106,14 @@ def render_diff_md(diff: dict[str, Any]) -> str:
     lines += _table(diff["new"]) if diff["new"] else ["None."]
     lines += ["", f"### Fixed findings ({len(diff['fixed'])})", ""]
     lines += _table(diff["fixed"]) if diff["fixed"] else ["None."]
+    if unverified := diff.get("unverified"):
+        lines += [
+            "",
+            f"### Unverified findings ({len(unverified)})",
+            "",
+            "These findings were absent and their checks did not pass in the later scan.",
+            "",
+            *_table(unverified),
+        ]
     lines += ["", f"{diff['unchanged']} finding(s) unchanged.", ""]
     return "\n".join(lines)

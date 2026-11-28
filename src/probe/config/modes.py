@@ -1,5 +1,6 @@
 """What each scan mode is allowed to spend (the budget table in the design)."""
 
+import math
 from dataclasses import dataclass
 
 from probe.engine.outcomes import Mode
@@ -23,7 +24,8 @@ def settings_for(mode: str, timeout_scale: float = 1.0) -> ModeSettings:
     """Budget for ``mode``; ``timeout_scale`` stretches the time budget for slow servers."""
     if mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}; choose quick, standard or deep")
-    if timeout_scale <= 0:
-        raise ValueError("timeout scale must be positive")
     base = MODES[mode]
-    return ModeSettings(base.scan_calls, base.wall_clock_s * timeout_scale)
+    wall_clock = base.wall_clock_s * timeout_scale
+    if timeout_scale <= 0 or not math.isfinite(wall_clock):
+        raise ValueError("--timeout-scale must yield a positive, finite deadline")
+    return ModeSettings(base.scan_calls, wall_clock)

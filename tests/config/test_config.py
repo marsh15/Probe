@@ -19,7 +19,17 @@ def test_timeout_scale_stretches_only_time() -> None:
     assert (scaled.scan_calls, scaled.wall_clock_s) == (150, 180.0)
 
 
-@pytest.mark.parametrize(("mode", "scale"), [("fast", 1.0), ("quick", 0.0), ("quick", -1.0)])
+@pytest.mark.parametrize(
+    ("mode", "scale"),
+    [
+        ("fast", 1.0),
+        ("quick", 0.0),
+        ("quick", -1.0),
+        ("quick", float("inf")),
+        ("quick", float("nan")),
+        ("quick", 1e308),
+    ],
+)
 def test_bad_mode_or_scale_is_refused(mode: str, scale: float) -> None:
     with pytest.raises(ValueError):
         settings_for(mode, scale)

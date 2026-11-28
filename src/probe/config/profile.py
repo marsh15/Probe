@@ -55,7 +55,7 @@ class TargetSection(_Strict):
     http: HttpTarget | None = None
     env: dict[str, str] = Field(default_factory=dict)
     secrets: dict[str, SecretValue] = Field(default_factory=dict)  # injected as env variables
-    startup_timeout_s: float = Field(default=30.0, gt=0)
+    startup_timeout_s: float = Field(default=30.0, gt=0, allow_inf_nan=False)
 
     @field_validator("secrets")
     @classmethod
