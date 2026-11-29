@@ -2,6 +2,8 @@
 
 import asyncio
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -20,16 +22,19 @@ from probe.config.modes import MODES
 from probe.config.profile import Profile, ProfileError, load_profile
 from probe.engine.runscan import (
     DEFAULT_CONFORMANCE_IMAGE,
+    TRACE_FILE,
     RunConfig,
     SandboxUnavailable,
     UsageError,
     run_scan,
 )
 from probe.report.json_out import write_report
+from probe.report.models import ScanReport
 from probe.report.outputs import FILE_NAMES, FORMATS, render
-from probe.repro.bundle import write_bundles
+from probe.repro.bundle import BUNDLE_DIR, write_bundles
 
 AVAILABLE_FORMATS = FORMATS
+_SCAN_OUTPUTS = (*FILE_NAMES.values(), BUNDLE_DIR, TRACE_FILE, f"{TRACE_FILE}.gz", "stderr.log")
 
 
 def _fail(message: str, code: int = EXIT_USAGE) -> "typer.Exit":
@@ -57,6 +62,43 @@ def _parse_env(pairs: list[str]) -> dict[str, str]:
             raise _fail(f"--target-env needs KEY=VALUE, got {pair!r}")
         env[key] = value
     return env
+
+
+@contextmanager
+def _reserve_output(out: Path) -> Iterator[None]:
+    out.mkdir(parents=True, exist_ok=True)
+    lock = out / ".probe-run"
+    try:
+        lock.mkdir()
+    except FileExistsError as exc:
+        raise UsageError(f"{out} is reserved by a scan. Choose a fresh --out directory.") from exc
+    try:
+        for name in _SCAN_OUTPUTS:
+            path = out / name
+            if path.exists() or path.is_symlink():
+                raise UsageError(f"{path} already exists. Choose a fresh --out directory.")
+        yield
+    finally:
+        lock.rmdir()
+
+
+def _write_outputs(
+    report: ScanReport, config: RunConfig, formats: list[str], anchor: str, badge_style: str
+) -> Path:
+    out = config.out_dir
+    try:
+        path = write_report(report, out)
+        if report.scan.status == "completed":
+            write_bundles(report, config, out)
+        for fmt in formats:
+            if fmt != "json":  # report.json is always written above
+                (out / FILE_NAMES[fmt]).write_text(
+                    render(report, fmt, anchor=anchor, badge_style=badge_style),  # type: ignore[arg-type]
+                    encoding="utf-8",
+                )
+    except OSError as exc:
+        raise _fail(f"could not write scan outputs: {exc}", _io_exit_code(exc)) from exc
+    return path
 
 
 def run(
@@ -177,7 +219,11 @@ def run(
     )
     console = Console()
     try:
-        report = asyncio.run(run_scan(config))
+        with _reserve_output(out):
+            report = asyncio.run(run_scan(config))
+            path = _write_outputs(report, config, formats, sarif_anchor, badge_style)
+    except typer.Exit:
+        raise
     except UsageError as exc:
         raise _fail(str(exc)) from exc
     except SandboxUnavailable as exc:
@@ -188,17 +234,6 @@ def run(
         if verbose:
             raise
         raise _fail(f"internal error: {type(exc).__name__}: {exc}", EXIT_INTERNAL) from exc
-    try:
-        path = write_report(report, out)
-        write_bundles(report, config, out)
-        for fmt in formats:
-            if fmt != "json":  # report.json is always written above
-                (out / FILE_NAMES[fmt]).write_text(
-                    render(report, fmt, anchor=sarif_anchor, badge_style=badge_style),  # type: ignore[arg-type]
-                    encoding="utf-8",
-                )
-    except OSError as exc:
-        raise _fail(f"could not write scan outputs: {exc}", _io_exit_code(exc)) from exc
     render_summary(report, console, verbose=verbose, quiet=quiet)
     console.print(f"report: {path}", highlight=False)
     raise typer.Exit(exit_code_for(report, fail_on, min_score))

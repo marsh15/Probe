@@ -92,7 +92,7 @@ def selfval(
         typer.echo(f"probe: {results[0].note}\nprobe: use --local to run without Docker", err=True)
         raise typer.Exit(EXIT_SANDBOX)
     wanted_run = {n: wanted[n] for n in [CLEAN, *names]}
-    summary = judge(wanted_run, results)
+    summary = judge(wanted_run, results, scheduled=jobs)
     where = write_reports(summary, results, out, mode=mode, seeds=seed_list, backend=setup.backend)
     typer.echo((where / "report.md").read_text())
     typer.echo(f"report: {where / 'report.json'}")

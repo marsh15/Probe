@@ -10,7 +10,7 @@ from probe.checks.context import ScanConfig, ScanContext
 from probe.engine.budget import BudgetExhausted
 from probe.engine.crash import TargetCrashed
 from probe.engine.outcomes import Severity, Status
-from probe.engine.scan import run_checks
+from probe.engine.scan import ScanAborted, run_checks
 from tests.checks.helpers import evidence, make_meta, repro
 from tests.engine.fakes import DyingServer, FakeFixtures, FakeRunner, make_context
 
@@ -308,6 +308,40 @@ async def test_a_phase_whose_checks_are_all_gated_out_does_not_reset_fixtures() 
     ctx, _ = await make_context(fixtures=fixtures)
     await run_checks(ctx, [dummy("behavior.w", phase="active.write", requires=frozenset({"llm"}))])
     assert fixtures.resets == 0
+
+
+@pytest.mark.parametrize("failure", ["applicability", "fixture reset"])
+async def test_preparation_failure_preserves_prior_rows_and_stops_remaining_checks(
+    failure: str,
+) -> None:
+    def broken_applicable(ctx: ScanContext) -> Applicability:
+        raise RuntimeError("applicability")
+
+    class BrokenFixtures(FakeFixtures):
+        async def reset(self) -> None:
+            raise RuntimeError("fixture reset")
+
+    async def must_not_run(self: Check, ctx: ScanContext) -> CheckOutcome:
+        pytest.fail("a check ran after preparation failed")
+
+    ctx, _ = await make_context(fixtures=BrokenFixtures())
+    checks = [
+        dummy("protocol.before", phase="static"),
+        dummy(
+            "protocol.broken",
+            must_not_run,
+            phase="active.safe",
+            applicable=broken_applicable if failure == "applicability" else None,
+        ),
+        dummy("protocol.later", must_not_run, phase="post"),
+    ]
+    with pytest.raises(ScanAborted, match=failure) as caught:
+        await run_checks(ctx, checks)
+    assert [row.status for row in caught.value.results] == [
+        Status.PASS,
+        Status.ERROR,
+        Status.SKIPPED,
+    ]
 
 
 # --- crashes ---------------------------------------------------------------------------

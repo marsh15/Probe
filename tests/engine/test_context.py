@@ -59,6 +59,18 @@ async def test_call_returns_a_classified_result() -> None:
     assert ok.elapsed_ms >= 0
 
 
+async def test_tool_metrics_count_attempts_and_reply_errors_across_request_styles() -> None:
+    ctx, _ = await make_context(budget_calls=4)
+    await ctx.request("tools/list")
+    await ctx.call("read_it")
+    await ctx.request("tools/call", {"name": "read_it"})
+    await ctx.exchange("tools/call", {"name": "fails"})
+    with pytest.raises(BudgetExhausted):
+        await ctx.call("read_it")
+    assert ctx.tool_cases == {"read_it": 2, "fails": 1}
+    assert ctx.tool_errors == 1
+
+
 async def test_baseline_is_cached_after_the_first_success() -> None:
     ctx, _ = await make_context()
     read = tool("read_it")

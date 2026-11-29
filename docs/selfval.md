@@ -6,7 +6,8 @@ clean and with each bug on, then checks that
 
 - every bug makes the check built for it **fail** (on every seed and every transport the bug runs on),
 - the clean server fails **nothing** (no false positives),
-- every tested transport and seed has a clean baseline, with no check errors in the runs, and
+- every scheduled scan produces a result, every tested transport and seed has a clean baseline,
+  and no scan has check errors, and
 - no other check fails unless `tests/selfval/expected.yaml` allows it, with a one-line reason
   (a crash that the whole scan records, for example).
 

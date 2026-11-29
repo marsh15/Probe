@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from probe.cli.run import _fail
+from probe.cli.run import _fail, _io_exit_code
 from probe.report.diff import diff_reports, render_diff_md
 from probe.report.outputs import FILE_NAMES, FORMATS, ReportError, load_report, render
 
@@ -33,14 +33,17 @@ def report(
         loaded = load_report(source)
     except ReportError as exc:
         raise _fail(str(exc)) from exc
-    text = render(
-        loaded,
-        output_format,
-        anchor=sarif_anchor,
-        badge_style=badge_style,  # type: ignore[arg-type]
-    )
     target = out or source.parent / FILE_NAMES[output_format]
-    target.write_text(text, encoding="utf-8")
+    try:
+        text = render(
+            loaded,
+            output_format,
+            anchor=sarif_anchor,
+            badge_style=badge_style,  # type: ignore[arg-type]
+        )
+        target.write_text(text, encoding="utf-8")
+    except OSError as exc:
+        raise _fail(f"could not write {target}: {exc}", _io_exit_code(exc)) from exc
     typer.echo(f"{output_format}: {target}")
 
 

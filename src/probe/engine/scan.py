@@ -21,6 +21,14 @@ from probe.util.sanitize_console import sanitize_console
 _REASON_MAX = 300
 
 
+class ScanAborted(Exception):
+    """A check could not be prepared or the target state could not be verified."""
+
+    def __init__(self, reason: str, results: list[CheckResult]) -> None:
+        super().__init__(reason)
+        self.results = results
+
+
 def ordered(checks: Iterable[type[Check]]) -> list[type[Check]]:
     return sorted(checks, key=lambda c: (PHASE_ORDER.index(c.meta.phase), c.meta.id))
 
@@ -30,33 +38,49 @@ async def run_checks(
 ) -> list[CheckResult]:
     results: list[CheckResult] = []
     phase: str | None = None
-    for cls in ordered(REGISTRY if checks is None else checks):
+    remaining = iter(ordered(REGISTRY if checks is None else checks))
+    for cls in remaining:
         meta = cls.meta
-        if (blocked := gate(meta, ctx)) is not None:
-            results.append(
-                CheckResult(check_id=meta.id, status=blocked.status, reason=blocked.reason)
+        stage = "preparing check"
+        try:
+            if (blocked := gate(meta, ctx)) is not None:
+                results.append(
+                    CheckResult(check_id=meta.id, status=blocked.status, reason=blocked.reason)
+                )
+                continue
+            instance = cls()
+            applicable = instance.applicable(ctx)
+            if not applicable.ok:
+                results.append(
+                    CheckResult(check_id=meta.id, status=Status.NA, reason=applicable.reason)
+                )
+                continue
+            active = meta.phase in ACTIVE_PHASES
+            if ctx.crashes.unstable and (
+                active or (meta.phase == "post" and instance.drives_target)
+            ):
+                results.append(
+                    CheckResult(check_id=meta.id, status=Status.ERROR, reason="target_unstable")
+                )
+                continue
+            if active and meta.phase != phase:
+                stage = "preparing phase"
+                await _begin_active_phase(ctx)
+            phase = meta.phase
+            stage = "recording check result"
+            results.append(await _run_one(instance, ctx))
+            if active and not ctx.crashes.unstable:
+                stage = "checking target liveness"
+                await ctx.liveness()
+        except Exception as exc:
+            reason = _clip(f"{stage} for {meta.id}: {type(exc).__name__}: {exc}")
+            if not results or results[-1].check_id != meta.id:
+                results.append(CheckResult(check_id=meta.id, status=Status.ERROR, reason=reason))
+            results.extend(
+                CheckResult(check_id=check.meta.id, status=Status.SKIPPED, reason="scan aborted")
+                for check in remaining
             )
-            continue
-        instance = cls()
-        applicable = instance.applicable(ctx)
-        if not applicable.ok:
-            results.append(
-                CheckResult(check_id=meta.id, status=Status.NA, reason=applicable.reason)
-            )
-            continue
-        active = meta.phase in ACTIVE_PHASES
-        if ctx.crashes.unstable and (active or (meta.phase == "post" and instance.drives_target)):
-            results.append(
-                CheckResult(check_id=meta.id, status=Status.ERROR, reason="target_unstable")
-            )
-            continue
-        if active and meta.phase != phase:
-            await _begin_active_phase(ctx)
-        phase = meta.phase
-        result = await _run_one(instance, ctx)
-        results.append(result)
-        if active and not ctx.crashes.unstable:
-            await ctx.liveness()
+            raise ScanAborted(reason, results) from exc
     return results
 
 

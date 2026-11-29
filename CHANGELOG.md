@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Keep GitHub Action evidence and detailed console output on the runner until publishing is enabled.
+- Reject empty explicit check selections and output directories with previous scan artifacts.
+- Keep partial reports on scan preparation errors and account for missing self-validation jobs.
+- Include execution settings in scan keys, count tool calls and errors, and handle report write failures.
 - Isolate each GitHub Action scan's artifacts and require an exact cache hit for comparisons.
 - Keep missing findings unverified in report diffs unless their check passed in the later scan.
 - Bound sandboxed HTTP readiness by the startup deadline and avoid buffering response bodies.

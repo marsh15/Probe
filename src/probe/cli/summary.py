@@ -39,6 +39,8 @@ def exit_code_for(report: ScanReport, fail_on: str, min_score: float | None = No
     """
     if report.scan.status == "target_unavailable":
         return EXIT_UNAVAILABLE
+    if report.scan.status == "aborted":
+        return EXIT_INTERNAL
     if min_score is not None and (report.score.overall is None or report.score.overall < min_score):
         return EXIT_THRESHOLD
     if fail_on == "none":
@@ -70,6 +72,12 @@ def render_summary(
         for note in report.limitations:
             console.print(f"[red]{_clean(note)}[/red]", highlight=False)
         return
+    if report.scan.status == "aborted":
+        summary = next(
+            (note for note in report.limitations if note.startswith("scan aborted:")),
+            "scan aborted",
+        )
+        console.print(f"[red]{_clean(summary)}[/red]", highlight=False)
     score = report.score
     headline = (
         f"Grade {score.grade}; overall {score.overall:.1f}/100"

@@ -40,7 +40,7 @@ from probe.engine.budget import Budget
 from probe.engine.discovery import list_tools, tool_infos
 from probe.engine.fixtures import ScanFixtures as FixtureSet
 from probe.engine.outcomes import CheckResult, Mode, Status, Transport
-from probe.engine.scan import run_checks
+from probe.engine.scan import ScanAborted, run_checks
 from probe.engine.versions import CATALOG_VERSION, SCORING_VERSION
 from probe.llm.factory import LlmUnavailable, make_judge
 from probe.llm.judge import Judge
@@ -291,6 +291,16 @@ def _key(cfg: RunConfig, profile_hash: str, sandboxed: bool) -> str:
         mode=cfg.mode,
         seed=cfg.seed,
         conformance=cfg.conformance,
+        settings={
+            "era": cfg.era,
+            "only": sorted(set(cfg.only)),
+            "skip": sorted(set(cfg.skip)),
+            "timeout_scale": float(cfg.timeout_scale),
+            "scoring_profile": cfg.scoring_profile,
+            "allow_side_effects": cfg.allow_side_effects,
+            "conformance_image": cfg.conformance_image if cfg.conformance else None,
+            "llm": cfg.llm or cfg.judge is not None,
+        },
     )
 
 
@@ -301,6 +311,13 @@ async def run_scan(cfg: RunConfig) -> ScanReport:
         settings = settings_for(cfg.mode, cfg.timeout_scale)
     except ValueError as exc:
         raise UsageError(str(exc)) from exc
+    conformance_id = OfficialConformance.meta.id
+    skip = cfg.skip if cfg.conformance else (*cfg.skip, conformance_id)
+    selected, excluded = select_checks(cfg.only, skip, cfg.profile.checks.skip)
+    if cfg.only and not selected:
+        raise UsageError("--only selected no checks after exclusions")
+    if not cfg.conformance:
+        excluded[conformance_id] = "disabled by --no-conformance"
     judge = cfg.judge
     resolved, environ = _resolve(cfg)
     secrets = _secrets(cfg, resolved, environ)
@@ -343,7 +360,7 @@ async def run_scan(cfg: RunConfig) -> ScanReport:
         ) as exc:
             report = _unavailable_report(cfg, started, str(exc), runner, scan_id)
             return _redacted(report, secrets)
-        return _redacted(await _scan(cfg, ctx, started, scan_id), secrets)
+        return _redacted(await _scan(cfg, ctx, started, scan_id, selected, excluded), secrets)
     finally:
         if runner is not None:
             with contextlib.suppress(Exception):
@@ -456,13 +473,22 @@ def _image_digest(runner: Runner) -> str | None:
         return None
 
 
-async def _scan(cfg: RunConfig, ctx: ScanContext, started: datetime, scan_id: str) -> ScanReport:
-    conformance_id = OfficialConformance.meta.id
-    skip = cfg.skip if cfg.conformance else (*cfg.skip, conformance_id)
-    selected, excluded = select_checks(cfg.only, skip, cfg.profile.checks.skip)
-    if not cfg.conformance:
-        excluded[conformance_id] = "disabled by --no-conformance"
-    results = await run_checks(ctx, selected)
+async def _scan(
+    cfg: RunConfig,
+    ctx: ScanContext,
+    started: datetime,
+    scan_id: str,
+    selected: list[type[Check]],
+    excluded: dict[str, str],
+) -> ScanReport:
+    scan_status: Literal["completed", "aborted"] = "completed"
+    abort_notes: list[str] = []
+    try:
+        results = await run_checks(ctx, selected)
+    except ScanAborted as exc:
+        scan_status = "aborted"
+        results = exc.results
+        abort_notes.append(f"scan aborted: {exc}")
     results += [
         CheckResult(check_id=check_id, status=Status.SKIPPED, reason=reason)
         for check_id, reason in excluded.items()
@@ -480,7 +506,7 @@ async def _scan(cfg: RunConfig, ctx: ScanContext, started: datetime, scan_id: st
         catalog_version=CATALOG_VERSION,
         scoring_version=SCORING_VERSION,
         scoring_profile=cfg.scoring_profile,
-        scan=_scan_info(cfg, started, finished, "completed", profile_hash, scan_id, ctx.runner),
+        scan=_scan_info(cfg, started, finished, scan_status, profile_hash, scan_id, ctx.runner),
         target=TargetInfo(
             name=_target_name(cfg),
             transport=ctx.runner.transport_kind,
@@ -494,18 +520,18 @@ async def _scan(cfg: RunConfig, ctx: ScanContext, started: datetime, scan_id: st
             capabilities=ctx.client.server_capabilities,
             extensions=sorted(ctx.server_extensions),
         ),
-        tools=tool_summaries(ctx.tools),
+        tools=tool_summaries(ctx.tools, ctx.tool_cases),
         results=rows,
         findings=all_findings(results),
         score=compute_score(
             (c.meta for c in REGISTRY),
-            results,
+            results if scan_status == "completed" else [],
             ctx.runner.transport_kind,
             scoring_profile=cfg.scoring_profile,
         ),
         stats=_stats(ctx, results),
         llm=_llm_stats(ctx),
-        limitations=_limitations(cfg, ctx, results),
+        limitations=[*abort_notes, *_limitations(cfg, ctx, results)],
     )
 
 
@@ -557,7 +583,7 @@ def _stats(ctx: ScanContext, results: list[CheckResult]) -> Stats:
     return Stats(
         calls=ctx.budget.used,
         protocol_errors=sum(isinstance(e, violations) for e in events),
-        tool_errors=0,
+        tool_errors=ctx.tool_errors,
         restarts=ctx.crashes.restarts,
         crashes=list(ctx.crashes.events),
         bytes_in=received,

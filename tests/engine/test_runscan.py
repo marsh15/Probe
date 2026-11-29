@@ -3,6 +3,7 @@
 import gzip
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ import pytest
 from probe.checks.docs import builtin_checks
 from probe.config.profile import parse_profile
 from probe.engine.outcomes import Status
-from probe.engine.runscan import RunConfig, UsageError, run_scan, select_checks
+from probe.engine.runscan import RunConfig, UsageError, _key, run_scan, select_checks
 from probe.report.models import ScanReport
 from tests.checks.protocol.harness import mini_argv
 
@@ -27,6 +28,21 @@ def config(tmp_path: Path, *flags: str, **kwargs: Any) -> RunConfig:
 
 def statuses(report: ScanReport) -> dict[str, Status]:
     return {r.check_id: r.status for r in report.results}
+
+
+def test_scan_key_distinguishes_execution_settings(tmp_path: Path) -> None:
+    base = config(tmp_path, only=["schema.a", "schema.b"])
+    key = _key(base, base.profile.hash, False)
+    for changed in (
+        replace(base, era="legacy"),
+        replace(base, only=["schema.a"]),
+        replace(base, skip=["schema.b"]),
+        replace(base, timeout_scale=2),
+        replace(base, scoring_profile="public-interim"),
+    ):
+        assert _key(changed, changed.profile.hash, False) != key
+    reordered = replace(base, only=["schema.b", "schema.a", "schema.b"])
+    assert _key(reordered, reordered.profile.hash, False) == key
 
 
 async def test_a_scan_produces_a_valid_complete_report(tmp_path: Path) -> None:

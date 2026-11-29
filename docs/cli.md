@@ -19,11 +19,11 @@ sandbox).
 | `--seed N` | Seed for every random choice; the same seed reproduces the same cases. |
 | `--era auto\|modern\|legacy` | Which protocol era to speak. |
 | `--allow-side-effects` | Also call tools that may write (outside a sandbox). |
-| `--only GLOB`, `--skip GLOB` | Select checks by id. Repeatable. |
+| `--only GLOB`, `--skip GLOB` | Select checks by id. Repeatable. An explicit `--only` selection with no checks left is a usage error. |
 | `--timeout-scale X` | Multiply every timeout. |
 | `--conformance`, `--no-conformance` | Enable (default) or skip the official MCP suite for sandboxed HTTP targets in standard and deep mode. |
 | `--conformance-image REF` | Override the suite image. The default is `ghcr.io/marsh15/conformance:<probe-version>`. Probe pulls it if it is absent locally. |
-| `--out DIR` | Output directory, default `probe-out`. |
+| `--out DIR` | Output directory, default `probe-out`. Use a directory without artifacts from an earlier run. |
 | `--format LIST` | `json,html,sarif,md,badge`; default `json,html`. See [report.md](report.md). |
 | `--sarif-anchor FILE`, `--badge-style grade\|coverage` | See [report.md](report.md). |
 | `--fail-on SEVERITY` | `critical`, `high` (default), `medium`, `low` or `none`. |

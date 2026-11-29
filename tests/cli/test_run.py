@@ -43,8 +43,9 @@ def test_conformance_cli_override_and_skip_result(
     monkeypatch.setattr(run_module, "run_scan", run_scan)
     check_id = "protocol.official.conformance"
     result = run(
-        tmp_path, "--only", check_id, "--no-conformance", "--conformance-image", "example/suite:1"
-    )
+        tmp_path, "--only", check_id, "--only", "schema.tools_list_valid", "--fail-on", "none",
+        "--no-conformance", "--conformance-image", "example/suite:1",
+    )  # fmt: skip
     assert result.exit_code == 0, result.output
     assert configs[0].conformance_image == "example/suite:1"
     check = next(r for r in report(tmp_path)["results"] if r["check_id"] == check_id)
@@ -121,6 +122,45 @@ def test_existing_unfinished_trace_is_a_usage_error(tmp_path: Path) -> None:
     assert result.exit_code == 2
     assert "Choose a fresh --out directory" in result.output
     assert trace.read_text() == "unfinished trace\n"
+
+
+@pytest.mark.parametrize("name", ["report.html", "trace.jsonl.gz", "repro", ".probe-run"])
+def test_scan_refuses_a_directory_with_existing_artifacts(tmp_path: Path, name: str) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    existing = out / name
+    existing.write_text("previous contents")
+    result = run(tmp_path)
+    assert result.exit_code == 2
+    assert "Choose a fresh --out directory" in result.output
+    assert existing.read_text() == "previous contents"
+    assert not (out / "report.json").exists()
+
+
+def test_an_unmatched_only_is_a_usage_error_before_target_launch(tmp_path: Path) -> None:
+    result = run(tmp_path, "--only", "no.check.matches", target=["/does/not/exist"])
+    assert result.exit_code == 2
+    assert "--only selected no checks" in result.output
+    assert not list((tmp_path / "out").iterdir())
+
+
+def test_aborted_scan_writes_partial_results_and_exits_internal(tmp_path, monkeypatch):
+    from probe.engine.outcomes import CheckResult, Status
+    from probe.engine.scan import ScanAborted
+
+    async def failed_checks(ctx, selected):
+        raise ScanAborted(
+            "fixture reset failed", [CheckResult(check_id=selected[0].meta.id, status=Status.PASS)]
+        )
+
+    monkeypatch.setattr("probe.engine.runscan.run_checks", failed_checks)
+    result = run(tmp_path, "--only", "schema.tools_list_valid", "--fail-on", "none")
+    assert result.exit_code == 4, result.output
+    data = report(tmp_path)
+    assert data["scan"]["status"] == "aborted"
+    assert data["score"]["grade"] is None
+    assert "scan aborted: fixture reset failed" in data["limitations"]
+    assert any(row["status"] == "pass" for row in data["results"])
 
 
 def test_a_non_local_url_needs_permission(tmp_path: Path) -> None:

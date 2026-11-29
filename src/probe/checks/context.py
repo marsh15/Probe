@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import random
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
@@ -80,14 +81,19 @@ class CallResult:
     @property
     def is_error(self) -> bool:
         """A JSON-RPC error, or a tool result flagged ``isError``."""
-        if isinstance(self.response, ErrorResponse):
-            return True
-        result = self.result
-        return result is not None and result.get("isError") is True
+        return _tool_error(self.response)
 
     @property
     def ok(self) -> bool:
         return isinstance(self.response, ResultResponse) and not self.is_error
+
+
+def _tool_error(response: Response | None) -> bool:
+    return isinstance(response, ErrorResponse) or (
+        isinstance(response, ResultResponse)
+        and isinstance(response.result, dict)
+        and response.result.get("isError") is True
+    )
 
 
 class ScanContext:
@@ -130,6 +136,8 @@ class ScanContext:
         self.crashes = CrashTracker()
         self.current_check: str | None = None
         self.calls = 0  # calls made by the current check
+        self.tool_cases: Counter[str] = Counter()
+        self.tool_errors = 0
         self._baselines: dict[str, CallResult | None] = {}
         # Work shared by several checks (e.g. the generated-input campaign), keyed by its owner.
         self.scratch: dict[str, Any] = {}
@@ -179,6 +187,14 @@ class ScanContext:
         self.current_check = check_id
         self.calls = 0
 
+    def _count_tool_attempt(self, method: str, params: Mapping[str, Any] | None) -> bool:
+        if method != "tools/call":
+            return False
+        name = params.get("name") if params is not None else None
+        if isinstance(name, str):
+            self.tool_cases[name] += 1
+        return True
+
     async def request(
         self,
         method: str,
@@ -190,15 +206,19 @@ class ScanContext:
     ) -> Response:
         """One budgeted request. A dead target is recorded and restarted, then TargetCrashed."""
         self.spend()
+        is_tool = self._count_tool_attempt(method, params)
         deadline = timeout or request_timeout(self.config.mode, self.config.timeout_scale)
         client = self.client
         # Concurrent calls bind to the same instance before any disconnect restarts it.
         await asyncio.sleep(0)
         try:
-            return await client.request(method, params, timeout=deadline, meta=meta)
+            response = await client.request(method, params, timeout=deadline, meta=meta)
         except TransportClosed as exc:
             event = await self._handle_death(case_id, reason=exc.reason, transport=client.transport)
             raise TargetCrashed(event) from None
+        if is_tool and _tool_error(response):
+            self.tool_errors += 1
+        return response
 
     async def call(
         self,
@@ -228,15 +248,19 @@ class ScanContext:
     ) -> Exchange:
         """A budgeted request that reports the HTTP status and never raises for no answer."""
         self.spend()
+        is_tool = self._count_tool_attempt(method, params)
         deadline = timeout or request_timeout(self.config.mode, self.config.timeout_scale)
         client = self.client
         # Concurrent calls bind to the same instance before any disconnect restarts it.
         await asyncio.sleep(0)
         try:
-            return await client.exchange(method, params, timeout=deadline, meta=meta)
+            result = await client.exchange(method, params, timeout=deadline, meta=meta)
         except TransportClosed as exc:
             event = await self._handle_death(case_id, reason=exc.reason, transport=client.transport)
             raise TargetCrashed(event) from None
+        if is_tool and _tool_error(result.response):
+            self.tool_errors += 1
+        return result
 
     async def raw_http(
         self,

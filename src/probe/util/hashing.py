@@ -41,6 +41,7 @@ def scan_key(
     mode: str,
     seed: int,
     conformance: bool = True,
+    settings: Mapping[str, Any] | None = None,
 ) -> str:
     """Content address of a scan: the same inputs always give the same key."""
     return canonical_hash(
@@ -53,5 +54,6 @@ def scan_key(
             "mode": mode,
             "seed": seed,
             "conformance": conformance,
+            **({"settings": dict(settings)} if settings is not None else {}),
         }
     )

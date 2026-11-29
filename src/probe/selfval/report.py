@@ -1,13 +1,14 @@
 """Judge the job results against the expectations and write selfval/report.{json,md}."""
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from probe.selfval.expected import CLEAN, Expectation
-from probe.selfval.runner import JobResult
+from probe.selfval.runner import Job, JobResult
 
 
 @dataclass(slots=True)
@@ -54,7 +55,18 @@ def _problems(results: list[JobResult]) -> list[str]:
     return problems
 
 
-def judge(expected: dict[str, Expectation], results: list[JobResult]) -> Summary:
+def judge(
+    expected: dict[str, Expectation], results: list[JobResult], *, scheduled: Sequence[Job] = ()
+) -> Summary:
+    missing = Counter(scheduled) - Counter(result.job for result in results)
+    if missing:
+        results = [
+            *results,
+            *(
+                JobResult(job, "error", note="missing scheduled result")
+                for job in missing.elements()
+            ),
+        ]
     by_bug: dict[str, list[JobResult]] = defaultdict(list)
     for result in results:
         by_bug[result.job.bug].append(result)

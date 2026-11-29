@@ -125,6 +125,19 @@ def test_missing_clean_baseline_fails_the_gate(tmp_path: Path) -> None:
     assert summary.clean_problems == ["clean-stdio-s1: missing clean baseline"]
 
 
+def test_missing_scheduled_results_remain_in_the_denominator(tmp_path: Path) -> None:
+    results = [done("clean", "stdio", 1), done("b01", "stdio", 1, "protocol.a")]
+    missing = [Job("b01", "stdio", 2), Job("b02", "stdio", 1)]
+    summary = judge(
+        expectations(tmp_path), results, scheduled=[*(row.job for row in results), *missing]
+    )
+    assert (summary.detected, summary.implemented, summary.passed) == (0, 2, False)
+    assert [(row.jobs, row.detected_jobs) for row in summary.rows] == [(2, 1), (1, 0)]
+    assert {row.problems[0] for row in summary.rows} == {
+        f"{job.label}: missing scheduled result" for job in missing
+    }
+
+
 def test_unknown_bug_ids_are_a_usage_error() -> None:
     result = CliRunner().invoke(app, ["selfval", "--bugs", "b99", "--expected", str(EXPECTED)])
     assert result.exit_code == 2

@@ -236,6 +236,12 @@ def test_report_command_rejects_a_bad_input(tmp_path: Path) -> None:
     )
 
 
+def test_report_command_handles_an_unwritable_output(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["report", str(DATA / "clean.json"), "--out", str(tmp_path)])
+    assert result.exit_code == 2
+    assert "could not write" in result.output
+
+
 def test_diff_command_prints_markdown_or_json() -> None:
     base, head = str(DATA / "clean.json"), str(DATA / "buggy.json")
     md = runner.invoke(app, ["diff", base, head])

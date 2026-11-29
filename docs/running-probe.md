@@ -38,9 +38,10 @@ overall score, coverage, grade caps, pass/fail/n/a/skipped/error counts per fami
 Strings from the server are
 stripped of terminal control codes before they are printed.
 
-Use a fresh `--out` directory to retain each run's artifacts. If that directory contains a
-plaintext `trace.jsonl` from an active or interrupted run, Probe preserves it and exits with
-a usage error.
+Use a fresh `--out` directory for each run. Probe preserves existing scan artifacts and exits
+with a usage error if the directory already contains any. A scan that aborts during check or
+fixture preparation keeps its partial report, receives no grade, and exits with code 4.
+Reproduction bundles are written for completed scans.
 
 Scores use catalog severity weights and count each failed check once. Coverage measures how
 much of the registered catalog was judged for the target transport. A high grade with low
