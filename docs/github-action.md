@@ -5,7 +5,7 @@ After publishing it in its own repository, use `OWNER/probe-action@v1`.
 
 ```yaml
 permissions:
-  security-events: write
+  contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -17,15 +17,16 @@ jobs:
           fail-on: high
 ```
 
-What a run does: install Probe, scan (sandboxed when an image is given and Docker is available),
-upload the report as an artifact and the SARIF to code scanning, add the summary to the job
-summary, and on pull requests add a diff against the last scan of the base branch (kept in the
-Actions cache). The job fails with Probe's exit code, so a finding at or above `fail-on`
+The job fails with Probe's exit code, so a finding at or above `fail-on`
 (default `high`) fails the pull request. See [cli.md](cli.md) for the exit codes and
 [report.md](report.md) for the outputs.
 
 Each invocation writes to a fresh directory under the runner's temporary directory. Use the
 `report-dir` output to read the current invocation's files from another step in the same job.
+By default, the detailed scan output and `console.log` stay on the runner. Set
+`publish-evidence: 'true'` only when repository access is appropriate for **all** the evidence,
+including private findings and traces. This enables artifact uploads, job summaries, SARIF
+when enabled, and base-report caching when configured. SARIF also needs `security-events: write`.
 
 ## Publishing it (repository owner)
 

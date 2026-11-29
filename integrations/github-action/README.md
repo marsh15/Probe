@@ -1,8 +1,9 @@
 # Probe GitHub Action
 
-Scans an MCP server with [Probe](../../README.md) on every pull request: fails the job on a
-finding at or above `fail-on`, uploads SARIF to code scanning, writes the summary (and a diff
-against the base branch) to the job summary, and can keep a badge up to date.
+Scans an MCP server with [Probe](../../README.md) and fails the job on a finding at or above
+`fail-on`. Detailed evidence stays on the runner by default. With `publish-evidence: 'true'`,
+the action can upload full reports and SARIF, write job summaries, and cache base reports.
+Enable it only when the repository audience is approved to see private findings and traces.
 
 ```yaml
 - uses: OWNER/probe-action@v1
@@ -13,7 +14,8 @@ against the base branch) to the job summary, and can keep a badge up to date.
 
 Give the job `permissions: security-events: write` for SARIF (and `contents: write` for the
 badge). Inputs: `command`, `url`, `image`, `profile`, `mode` (default `quick`), `fail-on`
-(default `high`), `min-score`, `sandbox` (`auto`), `sarif`, `sarif-anchor`, `badge`,
+(default `high`), `min-score`, `sandbox` (`auto`), `publish-evidence` (default `false`),
+`sarif`, `sarif-anchor`, `badge`,
 `badge-branch`, `probe-version`, `compare-base`, `target-env`, `llm`. Outputs: `grade`,
 `score`, `exit-code`, `report-dir`. Use `report-dir` to access this scan's files in later
 steps of the same job.

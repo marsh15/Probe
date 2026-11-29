@@ -20,7 +20,7 @@ def test_failed_scan_does_not_consume_artifacts_from_the_workspace(tmp_path: Pat
     (stale / "report.sarif").touch()
     (stale / "badge.json").touch()
     binary = tmp_path / "probe"
-    binary.write_text("#!/bin/bash\nexit 2\n")
+    binary.write_text("#!/bin/bash\necho 'report evidence' >&2\nexit 2\n")
     binary.chmod(0o755)
     output = tmp_path / "output"
     env = {
@@ -36,7 +36,32 @@ def test_failed_scan_does_not_consume_artifacts_from_the_workspace(tmp_path: Pat
     assert values["exit_code"] == "2"
     assert not {"grade", "score", "has_report", "has_sarif", "has_badge"} & values.keys()
     directory = Path(values["report_dir"])
-    assert directory.parent == tmp_path and directory != stale and not list(directory.iterdir())
+    assert directory.parent == tmp_path and directory != stale
+    assert list(directory.iterdir()) == [directory / "console.log"]
+    assert (directory / "console.log").read_text() == "report evidence\n"
+    assert "report evidence" not in result.stdout + result.stderr
+
+
+def test_action_gates_all_evidence_publication_on_explicit_opt_in():
+    action = yaml.safe_load(Path("integrations/github-action/action.yml").read_text())
+    assert action["inputs"]["publish-evidence"]["default"] == "false"
+    sinks = (
+        "actions/upload-artifact@",
+        "github/codeql-action/upload-sarif@",
+        "actions/cache/",
+    )
+    publication = {
+        "Summary",
+        "Compare with the base branch",
+        "Keep this report for the next pull request",
+    }
+    steps = [
+        step
+        for step in action["runs"]["steps"]
+        if step.get("uses", "").startswith(sinks) or step.get("name") in publication
+    ]
+    assert len(steps) == 7
+    assert all("inputs.publish-evidence == 'true'" in step["if"] for step in steps)
 
 
 def test_badge_publishing_is_default_branch_only_in_temporary_clone():
