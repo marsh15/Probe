@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Redesign the HTML report. A label at the top shows grade and coverage at equal weight, the highest severity found, and counts by severity. Sections are numbered and a sticky rail tracks them. Findings are grouped by severity, each with its evidence, why it matters, how to fix it, and a copyable repro command. Checks list failures first, link each failing check to its finding, and show a filter count and an empty state. Hazard colour appears only on checks that failed. The report keeps its single-file, no-network, no-script, print and accessibility guarantees. Design records are in `PRODUCT.md` and `DESIGN.md`.
+
 ### Fixed
 - Keep GitHub Action evidence and detailed console output on the runner until publishing is enabled.
 - Reject empty explicit check selections and output directories with previous scan artifacts.

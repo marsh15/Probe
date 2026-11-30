@@ -1,4 +1,6 @@
-"""The single-file HTML report ("lab report" design: evidence first, calm, no external requests).
+"""The single-file HTML report, designed as a safety data sheet.
+
+Numbered sections, hazards first, no external requests.
 
 Everything the scanned server said is escaped by Jinja's autoescape; the only markup that is
 not escaped is the static stylesheet and script shipped with Probe and SVG built from numbers.
@@ -31,8 +33,15 @@ _HERE = Path(__file__).parent
 HTML_FILE = "report.html"
 MAX_FINDINGS = 300
 _OBSERVATION_CHARS = 1500
-_GLYPH = {"critical": "✖", "high": "▲", "medium": "◆", "low": "●", "info": "○"}
-_STATUS_GLYPH = {"pass": "✓", "fail": "✖", "error": "!", "not_applicable": "-", "skipped": "-"}
+_STATUS_LABEL = {
+    "pass": "Pass",
+    "fail": "Fail",
+    "error": "Error",
+    "not_applicable": "N/A",
+    "skipped": "Skipped",
+}
+# Checks are listed failures first: the order is the reader's to-do list.
+_STATUS_ORDER = [Status.FAIL, Status.ERROR, Status.SKIPPED, Status.NA, Status.PASS]
 _FAMILY_ORDER = [Family.SAFETY, Family.BEHAVIOR, Family.SCHEMA, Family.PROTOCOL, Family.OPERABILITY]
 _SEVERITY_ORDER = [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO]
 
@@ -40,6 +49,8 @@ _env = Environment(
     loader=FileSystemLoader(_HERE / "templates"),
     autoescape=select_autoescape(["html", "j2"], default=True),
     undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
 )
 
 
@@ -49,7 +60,7 @@ def _era(report: ScanReport) -> str:
         return "protocol era unknown"
     if era.kind == "legacy":
         return f"legacy ({era.negotiated_version})"
-    return "2026-07-28 ✓" + (" + legacy" if era.kind == "dual" else "")
+    return "2026-07-28" + (" + legacy" if era.kind == "dual" else "")
 
 
 def _catalog(check_id: str) -> dict[str, Any]:
@@ -106,11 +117,35 @@ def _groups(findings: list[Finding]) -> list[dict[str, Any]]:
                 {
                     "severity": severity.value,
                     "label": severity.value.capitalize(),
-                    "glyph": _GLYPH[severity.value],
                     "findings": items,
                 }
             )
     return groups
+
+
+def _severity_counts(findings: list[Finding]) -> list[dict[str, Any]]:
+    counts = Counter(f.severity for f in findings)
+    return [
+        {"severity": s.value, "label": s.value.capitalize(), "count": counts[s]}
+        for s in _SEVERITY_ORDER
+    ]
+
+
+def _signal(findings: list[Finding], total_checks: int) -> dict[str, str]:
+    """The label's headline: the worst severity found, stated as a fact, not a verdict."""
+    worst = next((s for s in _SEVERITY_ORDER if any(f.severity == s for f in findings)), None)
+    if worst is None:
+        return {"level": "none", "text": f"No findings from {total_checks} checks"}
+    n = len(findings)
+    noun = "finding" if n == 1 else "findings"
+    text = f"{n} {noun} · highest severity {worst.value.capitalize()}"
+    return {"level": worst.value, "text": text}
+
+
+def _sorted_results(report: ScanReport) -> list[Any]:
+    rank = {s: i for i, s in enumerate(_STATUS_ORDER)}
+    sev = {s: i for i, s in enumerate(_SEVERITY_ORDER)}
+    return sorted(report.results, key=lambda r: (rank[r.status], sev[r.severity], r.check_id))
 
 
 def _ungraded_reason(report: ScanReport) -> str:
@@ -157,6 +192,16 @@ def render_html(report: ScanReport) -> str:
         ("scoring version", report.scoring_version),
         ("calls", str(report.stats.calls)),
     ]
+    status_counts = Counter(r.status for r in report.results)
+    sections = [
+        ("summary", "Summary", None),
+        ("findings", "Findings", len(report.findings)),
+        ("checks", "Checks", len(report.results)),
+        ("tools", "Tools", len(report.tools)),
+    ]
+    if report.llm:
+        sections.append(("llm", "Agent recovery", None))
+    sections += [("limits", "Limitations", None), ("metadata", "Scan metadata", None)]
     page = _env.get_template("report.html.j2").render(
         report=report,
         score=report.score,
@@ -176,9 +221,17 @@ def render_html(report: ScanReport) -> str:
         observations={f.finding_id: _observations(f) for f in shown},
         hidden_findings=len(report.findings) - len(shown),
         shown_findings=len(shown),
-        glyphs=_GLYPH,
-        status_glyph=_STATUS_GLYPH,
-        statuses=sorted({r.status.value for r in report.results}),
+        status_label=_STATUS_LABEL,
+        statuses=[
+            {"value": s.value, "label": _STATUS_LABEL[s.value], "count": status_counts[s]}
+            for s in _STATUS_ORDER
+            if status_counts[s]
+        ],
+        results=_sorted_results(report),
+        severity_counts=_severity_counts(report.findings),
+        signal=_signal(report.findings, len(report.results)),
+        sections=sections,
+        finding_anchor={f.check_id: f.finding_id for f in reversed(shown)},
         metadata=metadata,
     )
     return page

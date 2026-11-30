@@ -8,7 +8,7 @@ Drawn from numbers only, so nothing from the target can reach the markup. Each c
 from markupsafe import Markup
 
 _WIDTH = 240
-_HEIGHT = 12
+_HEIGHT = 8
 
 
 def _clamp(value: float) -> float:
@@ -30,8 +30,15 @@ def meter(value: float | None, label: str, *, css_class: str = "bar") -> Markup:
     parts = [
         Markup(svg),
         title,
-        Markup(f'<rect class="track" x="0" y="0" width="{_WIDTH}" height="{_HEIGHT}" rx="2"/>'),
-        Markup(f'<rect class="fill" x="0" y="0" width="{fill:.1f}" height="{_HEIGHT}" rx="2"/>'),
+        Markup(f'<rect class="track" x="0" y="0" width="{_WIDTH}" height="{_HEIGHT}"/>'),
+        Markup(f'<rect class="fill" x="0" y="0" width="{fill:.1f}" height="{_HEIGHT}"/>'),
+        *(
+            Markup(
+                f'<rect class="tick" x="{_WIDTH * q / 4 - 0.5:.1f}" y="0" '
+                f'width="1" height="{_HEIGHT}"/>'
+            )
+            for q in (1, 2, 3)
+        ),
         Markup("</svg>"),
     ]
     return Markup("").join(parts)
