@@ -1,29 +1,24 @@
 # Contributing to Probe
 
-Thank you for your interest in contributing to Probe!
+Use Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). From the checkout, run:
 
-## Development Setup
+```sh
+uv sync --locked
+make check
+make docs-check
+uv run --locked python scripts/export_schemas.py --check
+```
 
-1. Clone the repository
-2. Install dependencies: `uv sync --all-extras --dev`
-3. Run tests: `make check`
-4. Run linting: `uv run ruff check .`
-5. Format code: `uv run ruff format .`
+Run the tests closest to your change while you work. For Docker integration tests, see the
+[sandbox setup](docs/sandbox-core.md). The [architecture guide](docs/architecture.md) points to
+the major components and their operating constraints.
 
-## Development Workflow
+- **Checks.** Follow the [check authoring guide](docs/writing-checks.md) and keep the generated
+  catalog aligned with check metadata.
+- **CLI and profiles.** Update the [CLI reference](docs/cli.md) and regenerate exported schemas
+  when their source models change.
+- **Pull requests.** Describe the behavior change, affected transports or modes, and the
+  validation you ran. Use synthetic evidence in public reproductions.
+- **Security reports.** Follow the [security policy](SECURITY.md) for private reporting.
 
-- Create a branch for your work: `git checkout -b <branch-name>`
-- Make your changes and ensure tests pass
-- Format code with `ruff format`
-- Submit a pull request
-
-## Code Style
-
-- Follow PEP 8
-- Use type hints
-- Write tests for new functionality
-- Ensure `make check` passes before submitting a PR
-
-## License
-
-By contributing to Probe, you agree that your contributions will be licensed under the Apache 2.0 License.
+Contributions are licensed under [Apache 2.0](LICENSE).

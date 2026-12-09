@@ -16,6 +16,7 @@ build/
 .env
 .env.*
 .claude/
+.impeccable/
 node_modules/
 
 # Probe scan output

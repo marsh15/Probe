@@ -7,10 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- No changes beyond the first release candidate.
+
+## [1.0.0]
+
+### Deferred
+
+- The third-party corpus study, public scorecard, outreach, and follow-up publications.
+- Live-provider benchmarks for the optional model judge.
+
 ### Changed
 - Redesign the HTML report. A label at the top shows grade and coverage at equal weight, the highest severity found, and counts by severity. Sections are numbered and a sticky rail tracks them. Findings are grouped by severity, each with its evidence, why it matters, how to fix it, and a copyable repro command. Checks list failures first, link each failing check to its finding, and show a filter count and an empty state. Hazard colour appears only on checks that failed. The report keeps its single-file, no-network, no-script, print and accessibility guarantees. Design records are in `PRODUCT.md` and `DESIGN.md`.
 
 ### Fixed
+- Reject bidirectional formatting controls in reference-server note inputs before they reach later reads.
 - Keep GitHub Action evidence and detailed console output on the runner until publishing is enabled.
 - Reject empty explicit check selections and output directories with previous scan artifacts.
 - Keep partial reports on scan preparation errors and account for missing self-validation jobs.
@@ -28,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `protocol.official.conformance` runs the official MCP conformance suite (pinned image under `images/conformance`) against HTTP servers in the sandbox and reports each failed scenario check; `--no-conformance` turns it off, a failure in the suite's own harness is an error and never a finding
-- A tag-triggered release workflow (PyPI trusted publishing, multi-architecture GHCR images, GitHub release from the changelog; `docs/releasing.md`) and a GitHub Action with SARIF upload, job summary, base-branch diff and an optional badge, drafted under `integrations/github-action/`
+- A tag-triggered release workflow (PyPI trusted publishing, multi-architecture GHCR images, GitHub release from the changelog; `docs/releasing.md`) and a GitHub Action with SARIF upload, job summary, base-branch diff and an optional badge, under `integrations/github-action/`
 - README quickstart, a command-line reference, limitations and FAQ pages, and `scripts/check_cli_docs.py` (part of `make docs-check`), which fails when a command or option is not documented
 - Optional `--llm` experiment `behavior.agent_recovery`: a cached, budgeted model call measures whether the server's error messages help an agent fix malformed calls (recovery rate and lift, no score weight); `--llm-budget-usd`, `--llm-cache` (see docs/llm.md)
 - SARIF 2.1.0, a shields badge and a markdown summary (`--format sarif,md,badge`, `--sarif-anchor`, `--badge-style`), `probe report REPORT --format F` to write one from a finished report, and `probe diff BASE HEAD` for score change, new and fixed findings

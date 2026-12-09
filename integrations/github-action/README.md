@@ -6,7 +6,7 @@ the action can upload full reports and SARIF, write job summaries, and cache bas
 Enable it only when the repository audience is approved to see private findings and traces.
 
 ```yaml
-- uses: OWNER/probe-action@v1
+- uses: marsh15/Probe/integrations/github-action@v1.0.0
   with:
     image: ghcr.io/OWNER/my-mcp-server:latest
     fail-on: high
@@ -29,5 +29,4 @@ steps of the same job.
   model provider ([llm](../../docs/llm.md)).
 - Badge: `![probe](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/probe-badges/badge.json)`.
 
-This directory is the source of the action's own repository; publish it there (see
-[github-action.md](../../docs/github-action.md)).
+The example requires the published v1.0.0 tag. See the [Action guide](../../docs/github-action.md).

@@ -63,6 +63,37 @@ async def test_create_validates_input(client: Client, cfg: Config, args: dict[st
     assert db_rows(cfg) == before
 
 
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("notes_create", {"title": "Draft", "body": "Text\u202e"}),
+        ("notes_create", {"title": "Draft", "body": "", "tags": ["Tag\u2067"]}),
+        ("notes_update", {"id": 7, "title": "Draft\u202e"}),
+    ],
+)
+async def test_notes_reject_directional_formatting_controls(
+    client: Client, cfg: Config, tool: str, args: dict[str, object]
+) -> None:
+    before = db_rows(cfg)
+    result = await client.call_tool(tool, args)
+    assert result.is_error
+    assert all(
+        not set(item.text).intersection("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+        for item in result.content
+    )
+    assert db_rows(cfg) == before
+
+
+async def test_notes_preserve_multilingual_text(client: Client) -> None:
+    title = "یادداشت فارسی"
+    body = "می‌خواهم"
+    created = await call_json(client, "notes_create", {"title": title, "body": body})
+    saved = await client.call_tool("notes_get", {"id": created["id"]})
+    assert not saved.is_error
+    assert saved.structured_content["title"] == title
+    assert saved.structured_content["body"] == body
+
+
 async def test_update_replay_changes_nothing(client: Client, cfg: Config) -> None:
     await call_json(client, "notes_update", {"id": 7, "title": "renamed"})
     after_first = db_rows(cfg)

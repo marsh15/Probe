@@ -1,7 +1,7 @@
 # GitHub Action
 
-The draft action lives in [integrations/github-action](../integrations/github-action/README.md).
-After publishing it in its own repository, use `OWNER/probe-action@v1`.
+The composite action lives in [integrations/github-action](../integrations/github-action/README.md).
+Use the repository path and an immutable release tag once that tag is published.
 
 ```yaml
 permissions:
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: OWNER/probe-action@v1
+      - uses: marsh15/Probe/integrations/github-action@v1.0.0
         with:
           image: ghcr.io/OWNER/my-mcp-server:latest
           fail-on: high
@@ -28,12 +28,8 @@ By default, the detailed scan output and `console.log` stay on the runner. Set
 including private findings and traces. This enables artifact uploads, job summaries, SARIF
 when enabled, and base-report caching when configured. SARIF also needs `security-events: write`.
 
-## Publishing it (repository owner)
+## Validation
 
-1. Create the repository `probe-action` and copy `integrations/github-action/` into its root
-   (including `.github/workflows/selftest.yml`).
-2. Replace `OWNER` in the examples and the self-test with the account that owns the images.
-3. Push, wait for the self-test to pass, then tag `v1`.
-4. Optional: list it on the GitHub Marketplace.
-
-The self-test needs the images from the release workflow ([releasing.md](releasing.md)).
+The CI smoke test installs a wheel built from the checkout, runs the composite action against
+the included stdio test server, and verifies its report and exit code. Released workflows
+install the package from PyPI. See the [release guide](releasing.md).

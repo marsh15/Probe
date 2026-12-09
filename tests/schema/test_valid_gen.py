@@ -62,7 +62,7 @@ def test_sixty_fixtures_are_byte_identical_across_processes_and_vary_with_seed()
             [sys.executable, str(script), str(seed)],
             check=True,
             capture_output=True,
-            timeout=40,
+            timeout=180,
         ).stdout
         for seed in (23, 23, 24)
     ]

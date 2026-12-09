@@ -232,7 +232,9 @@ def test_type_swaps_that_remain_valid_are_dropped_and_not_budget_skipped():
 
 
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
-def test_every_malformed_fixture_case_is_invalid_under_original_schema(path):
+def test_every_malformed_fixture_case_is_invalid_under_original_schema(path, monkeypatch):
+    # This test checks verdicts across a corpus. The dedicated regex test checks the deadline.
+    monkeypatch.setattr("probe.schema.mutate._VALIDATION_SECONDS", 10)
     schema = json.loads(path.read_text())
     result = malformed_cases(tool(schema, path.stem), None, seed=42, mode="deep")
     assert result.cases  # Corpus validation must not silently become vacuous.

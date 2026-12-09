@@ -1,18 +1,22 @@
 # Probe
 
+[![CI](https://github.com/marsh15/Probe/actions/workflows/ci.yml/badge.svg)](https://github.com/marsh15/Probe/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
 Probe is a Python CLI for evaluating the protocol, schemas, behavior, safety, and operability
 of Model Context Protocol (MCP) servers. It records check outcomes and evidence, then reports
 an overall grade and how much of the check catalog the run covered.
 
-**Pre-alpha.** The fast self-validation subset has passed. The full nightly accuracy run
-has yet to produce a completed report. See the
-[roadmap](ROADMAP.md) and [limitations](docs/limitations.md) for the current status.
+[Release status](ROADMAP.md) · [Limitations](docs/limitations.md)
+
+Local fast self-validation detected **12 of 12** injected regressions, with zero clean-server
+false positives and zero unexpected failures. Hosted verification of this release candidate and
+the full sandbox accuracy run are pending. [Validation and benchmarks](docs/benchmarks.md)
 
 ## Quickstart
 
 You need Python 3.12 or later and [uv](https://docs.astral.sh/uv/). From the repository root,
-install the locked dependencies and open a sample report. These commands use files in the
-checkout.
+open a sample report using the checkout and its locked dependencies.
 
 ```sh
 uv sync --locked
@@ -24,6 +28,10 @@ uv run --locked probe report tests/report/data/clean.json --format html --out pr
 Open `probe-example.html` in a browser. The sample includes the grade, coverage, tool inventory,
 and individual check statuses. For server requirements and the available runtime options, see
 the [CLI reference](docs/cli.md) and [profile guide](docs/profiles.md).
+
+![Sample Probe HTML report showing the grade, check coverage, and finding severity](docs/assets/report.png)
+
+[View the report tour](docs/assets/report-tour.gif) · [Benchmark results](docs/benchmarks.md)
 
 ## What Probe reports
 
@@ -51,6 +59,16 @@ suite is available for eligible sandboxed HTTP runs, and the optional model judg
 experiment whose results do not affect scoring. [Docker sandbox](docs/sandbox-core.md),
 [optional model judge](docs/llm.md)
 
+Read the [architecture and engineering decisions](docs/architecture.md) for data flow, failure
+handling, and operating trade-offs.
+
+## What this demonstrates
+
+- Testing protocol boundaries with a custom wire client and the official SDK as an oracle.
+- Measuring scan reliability with repeatable fixtures, isolated runs, and explicit verdicts.
+- Making evidence reviewable with distinct grade and coverage metrics, schema-validated artifacts,
+  and a standalone HTML report.
+
 ## Repository layout
 
 | Path | Responsibility |
@@ -60,7 +78,7 @@ experiment whose results do not affect scoring. [Docker sandbox](docs/sandbox-co
 | [`src/probe/checks`](src/probe/checks), [`classify`](src/probe/classify), [`schema`](src/probe/schema) | Check catalog, tooling metadata, and schema handling |
 | [`src/probe/report`](src/probe/report), [`scoring`](src/probe/scoring), [`repro`](src/probe/repro) | Report formats, grades, and evidence bundles |
 | [`src/probe/selfval`](src/probe/selfval), [`reference/refserver`](reference/refserver), [`fixtures_runtime`](fixtures_runtime) | Self-validation, reference implementation, and sandbox fixture services |
-| [`tests`](tests), [`schemas`](schemas), [`integrations/github-action`](integrations/github-action) | Automated tests, exported JSON schemas, and the draft CI integration |
+| [`tests`](tests), [`schemas`](schemas), [`integrations/github-action`](integrations/github-action) | Automated tests, exported JSON schemas, and the composite CI integration |
 
 ## Development
 

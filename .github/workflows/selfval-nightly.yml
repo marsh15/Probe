@@ -28,7 +28,7 @@ jobs:
           UV_PYTHON: 3.13
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: selfval
           path: selfval-out/selfval
@@ -56,7 +56,7 @@ jobs:
           --mode standard --only 'protocol.official.*' --fail-on none --out conformance-out
         env:
           UV_PYTHON: 3.13
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: conformance

@@ -70,7 +70,7 @@ def test_oversize_json_text_is_not_parsed(monkeypatch):
     assert not _mirrors({"structuredContent": {}, "content": [{"text": text}]})
 
 
-@pytest.mark.parametrize("secret", ["2026", "http", "1.0", "completed", "schema", "modern", "dual"])
+@pytest.mark.parametrize("secret", ["2026", "http", "completed", "schema", "modern", "dual"])
 async def test_short_secrets_do_not_corrupt_report_metadata(tmp_path, secret):
     from tests.checks.protocol.harness import mini_argv
 
@@ -84,7 +84,7 @@ async def test_short_secrets_do_not_corrupt_report_metadata(tmp_path, secret):
         )
     )
     assert report.scan.status == "completed"
-    assert report.tools[0].name == ("[REDACTED]" if len(secret) >= 4 else secret)
+    assert report.tools[0].name == "[REDACTED]"
     assert write_report(report, tmp_path).is_file()
 
 

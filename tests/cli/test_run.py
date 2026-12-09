@@ -284,7 +284,15 @@ def test_min_score_and_fail_on_both_apply(
 def test_null_score_fails_even_a_zero_threshold_but_unavailable_keeps_exit_3(
     tmp_path: Path,
 ) -> None:
-    empty = run(tmp_path, "--only", "nothing.*", "--min-score", "0", "--fail-on", "none")
+    empty = run(
+        tmp_path,
+        "--only",
+        "protocol.official.conformance",
+        "--min-score",
+        "0",
+        "--fail-on",
+        "none",
+    )
     assert empty.exit_code == 1, empty.output
     assert report(tmp_path)["score"]["overall"] is None
     assert "ungraded" in empty.output and "coverage 0.0%" in empty.output
@@ -294,7 +302,7 @@ def test_null_score_fails_even_a_zero_threshold_but_unavailable_keeps_exit_3(
 
 
 def test_null_score_without_a_threshold_is_ok(tmp_path: Path) -> None:
-    result = run(tmp_path, "--only", "nothing.*", "--fail-on", "none")
+    result = run(tmp_path, "--only", "protocol.official.conformance", "--fail-on", "none")
     assert result.exit_code == 0
     assert report(tmp_path)["score"]["coverage"] == 0
 

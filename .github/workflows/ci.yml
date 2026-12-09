@@ -45,7 +45,7 @@ jobs:
           UV_PYTHON: 3.13
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: selfval-fast
           path: selfval-out/selfval
@@ -62,3 +62,38 @@ jobs:
         run: make check
         env:
           UV_PYTHON: 3.13
+
+  action-smoke:
+    name: Composite Action smoke test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Build a wheel from this checkout
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/probe-dist"
+          wheel=$(find "$RUNNER_TEMP/probe-dist" -maxdepth 1 -name '*.whl')
+          test -f "$wheel"
+          printf 'probe-mcp @ file://%s\n' "$wheel" > "$RUNNER_TEMP/probe-wheel.txt"
+          echo "PROBE_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')" >> "$GITHUB_ENV"
+      - uses: ./integrations/github-action
+        id: probe
+        env:
+          UV_OVERRIDE: ${{ runner.temp }}/probe-wheel.txt
+        with:
+          probe-version: ${{ env.PROBE_VERSION }}
+          command: python3 tests/checks/protocol/mini_server.py
+          sandbox: "false"
+          fail-on: none
+      - name: Verify the Action outputs
+        env:
+          REPORT_DIR: ${{ steps.probe.outputs.report-dir }}
+          PROBE_EXIT_CODE: ${{ steps.probe.outputs.exit-code }}
+        run: |
+          test "$PROBE_EXIT_CODE" = 0
+          test -s "$REPORT_DIR/report.html"
+          jq -e --arg version "$PROBE_VERSION" \
+            '.scan.status == "completed" and .probe_version == $version and (.results | length > 0)' \
+            "$REPORT_DIR/report.json"

@@ -1,6 +1,6 @@
 name: Release
 
-# Runs when a version tag is pushed (git tag v0.9.0 && git push origin v0.9.0).
+# Runs when a version tag is pushed (git tag v1.0.0 && git push origin v1.0.0).
 # Needs, once, on the repository owner's side:
 #   - a PyPI "trusted publisher" for this repository, workflow release.yml, environment pypi
 #   - the GitHub environment "pypi" (Settings > Environments)
@@ -31,11 +31,11 @@ jobs:
           UV_PYTHON: 3.13
       - name: Build sdist and wheel
         run: uv build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-notes
           path: release-notes.md
@@ -48,7 +48,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -99,7 +99,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-notes
       - name: Create the release from the changelog

@@ -1,6 +1,6 @@
 # The LLM experiment (`--llm`)
 
-Off by default. The score never depends on it, and the rest of Probe never calls a model.
+Off by default. Live-provider recovery and costs have not been benchmarked. The score never depends on it, and the rest of Probe never calls a model.
 
 `probe run --llm` adds one informational check, `behavior.agent_recovery`: **do the server's
 error messages help an agent fix its call?** For up to three malformed calls per tool that the

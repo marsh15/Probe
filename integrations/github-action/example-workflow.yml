@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: OWNER/probe-action@v1
+      - uses: marsh15/Probe/integrations/github-action@v1.0.0
         with:
           image: ghcr.io/OWNER/my-mcp-server:latest   # or `command:` / `url:`
           profile: probe.yaml

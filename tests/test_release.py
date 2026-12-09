@@ -137,11 +137,17 @@ def test_base_report_comparison_uses_the_same_cache_path_and_requires_an_exact_h
     assert "steps.base-report.outputs.cache-hit == 'true'" in compare["if"]
 
 
-def test_selftest_expects_clean_to_pass_and_buggy_to_fail() -> None:
-    wf = yaml.safe_load((ACTION / ".github" / "workflows" / "selftest.yml").read_text())
-    assert set(wf["jobs"]) == {"clean", "buggy"}
-    assert "PROBE_REF_BUGS=b31,b17" in str(wf["jobs"]["buggy"])
-    assert wf["jobs"]["buggy"]["steps"][1]["continue-on-error"] is True
+def test_action_smoke_installs_the_checkout_wheel_and_checks_its_report() -> None:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    steps = workflow["jobs"]["action-smoke"]["steps"]
+    build = next(step for step in steps if step.get("name") == "Build a wheel from this checkout")
+    action = next(step for step in steps if step.get("uses") == "./integrations/github-action")
+    verify = steps[-1]
+    assert 'uv build --wheel --out-dir "$RUNNER_TEMP/probe-dist"' in build["run"]
+    assert action["env"]["UV_OVERRIDE"] == "${{ runner.temp }}/probe-wheel.txt"
+    assert action["with"]["probe-version"] == "${{ env.PROBE_VERSION }}"
+    assert verify["env"]["REPORT_DIR"] == "${{ steps.probe.outputs.report-dir }}"
+    assert ".probe_version == $version" in verify["run"]
 
 
 def _run_scan_step(

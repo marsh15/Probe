@@ -14,7 +14,7 @@ def main():
     output = {}
     for path in sorted(fixtures.glob("*.json")):
         tool = classify_tool(path.stem, json.loads(path.read_text()))
-        generated = generate_valid(tool, seed=int(sys.argv[1]), mode="quick")
+        generated = generate_valid(tool, seed=int(sys.argv[1]), mode="quick", time_budget_s=15)
         output[path.stem] = [[case.id, case.arguments] for case in generated.cases]
     sys.stdout.buffer.write(canonical_json(output).encode("utf-8", "surrogatepass"))
 
