@@ -146,7 +146,8 @@ class BurstResilient(Check):
             return CheckOutcome.na("could not establish a successful baseline call on a read tool")
         candidates.sort(key=lambda c: (c[0], c[1]))
         desired = 200 if ctx.config.mode == "deep" else 50
-        count = min(desired, ctx.budget.remaining)
+        # An ambiguous tool error needs a serial follow-up before we can judge the burst.
+        count = min(desired, ctx.budget.remaining - 1)
         if count < 1:
             return CheckOutcome.error("no budget remains for a concurrent burst")
         findings = self._budget_note(ctx, desired, count, "burst-budget")
@@ -155,7 +156,7 @@ class BurstResilient(Check):
         for _, _, tool, args, requests in candidates:
             if ctx.fixtures is None or not requests:
                 continue
-            count = min(desired, ctx.budget.remaining)
+            count = min(desired, max(0, ctx.budget.remaining - 1))
             findings += self._budget_note(
                 ctx, desired, count, f"burst-429-budget:{slug(tool.name)}"
             )

@@ -190,9 +190,18 @@ async def test_burst_is_simultaneous_and_budgeted(mode, count):
 async def test_burst_shrinks_with_an_info_observation():
     out, ctx, _ = await verdict(BurstResilient, budget_calls=8)
     assert out.status == Status.PASS
-    assert ctx.calls == 8
+    assert ctx.calls == 7
     assert out.findings[0].severity.value == "info"
-    assert out.findings[0].evidence.observations["actual"] == 7
+    assert out.findings[0].evidence.observations["actual"] == 6
+
+
+async def test_budget_limited_burst_can_confirm_a_stale_baseline():
+    peer = Peer()
+    peer.healthy_calls = 1
+    out, ctx, _ = await verdict(BurstResilient, runner=FakeRunner(lambda: peer), budget_calls=8)
+    assert out.status == Status.PASS, out.reason
+    assert ctx.calls == 8  # baseline, six concurrent calls, and a serial follow-up
+    assert [finding.severity.value for finding in out.findings] == ["info"]
 
 
 @pytest.mark.parametrize(
@@ -472,9 +481,9 @@ async def test_backend_burst_budget_reduction_is_reported():
         BurstResilient, runner=FakeRunner(lambda: peer), fixtures=fixtures, budget_calls=75
     )
     assert out.status == Status.PASS
-    assert ctx.calls == 75
-    assert out.findings[0].evidence.observations == {"requested": 50, "actual": 24}
-    assert fixtures.faults == [("/c/items/1", 24), (None, 1)]
+    assert ctx.calls == 74
+    assert out.findings[0].evidence.observations == {"requested": 50, "actual": 23}
+    assert fixtures.faults == [("/c/items/1", 23), (None, 1)]
 
 
 async def test_faults_are_rearmed_before_crash_reproduction():
