@@ -25,6 +25,5 @@ and [changelog](CHANGELOG.md) for what is implemented.
 ## Deferred
 
 The original plan's T41–T55 third-party corpus program and its outreach, scorecard, and follow-up
-report are outside the first tool release. The implementation plan remains a
-[historical reference](docs/plan.md). Earlier [engineering reviews](docs/reviews) record
+report are outside the first tool release. Earlier [engineering reviews](docs/reviews) record
 validation and fixes from the build.
