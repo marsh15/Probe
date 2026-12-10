@@ -45,12 +45,18 @@ class Summary:
         )
 
 
-def _problems(results: list[JobResult]) -> list[str]:
+# A bug whose expectations allow this check to fail crashes the server; once the crash is
+# recorded the checks after it cannot reach a verdict, and that is the honest outcome.
+_CRASH = "behavior.survives_campaign"
+
+
+def _problems(results: list[JobResult], allowed: frozenset[str] = frozenset()) -> list[str]:
     problems = []
     for result in results:
         if result.scan_status != "completed":
             problems.append(f"{result.job.label}: {result.note or result.scan_status}")
-        if result.errored:
+        crashed = _CRASH in allowed and _CRASH in result.failed
+        if result.errored and not crashed:
             problems.append(f"{result.job.label}: check errors in {', '.join(result.errored)}")
     return problems
 
@@ -89,7 +95,7 @@ def judge(
             len(hits),
             len(hits) == len(mine) > 0,
             extra,
-            _problems(mine),
+            _problems(mine, want.allowed),
         )
         rows.append(row)
         if extra:

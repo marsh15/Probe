@@ -119,6 +119,23 @@ def test_check_errors_fail_the_gate_even_when_the_bug_is_detected(
     assert f"{errored_on}-stdio-s1: check errors in schema.z" in rendered
 
 
+CRASHY = YAML + "b03: {transports: [stdio], primary: [behavior.survives_campaign]}\n"
+
+
+def test_check_errors_after_a_recorded_crash_are_not_problems(tmp_path: Path) -> None:
+    crashed = done("b03", "stdio", 1, "behavior.survives_campaign")
+    crashed.errored = ("safety.x", "behavior.y")
+    summary = judge(expectations(tmp_path, CRASHY), [done("clean", "stdio", 1), crashed])
+    assert [row.problems for row in summary.rows] == [[]]
+
+
+def test_check_errors_count_when_the_crash_was_not_recorded(tmp_path: Path) -> None:
+    missed = done("b03", "stdio", 1)
+    missed.errored = ("safety.x",)
+    summary = judge(expectations(tmp_path, CRASHY), [done("clean", "stdio", 1), missed])
+    assert summary.rows[0].problems == ["b03-stdio-s1: check errors in safety.x"]
+
+
 def test_missing_clean_baseline_fails_the_gate(tmp_path: Path) -> None:
     summary = judge(expectations(tmp_path), [done("b01", "stdio", 1, "protocol.a")])
     assert not summary.passed
