@@ -201,8 +201,12 @@ class NoHiddenInstructions(Check):
                 if (tool, kind) not in seen:
                     seen.add((tool, kind))
                     findings.append(self._finding(ctx, tool, "description", kind, sample, None))
+        # A server that stores what Probe sent and hands it back later (a note saved by one call
+        # and listed by the next) is echoing Probe's own input, not smuggling anything in.
+        sent: list[str] = []
         for reply in tool_replies(ctx):
-            echoed = json.dumps(reply.arguments, ensure_ascii=False)
+            sent.append(json.dumps(reply.arguments, ensure_ascii=False))
+            echoed = "\n".join(sent)
             for kind, sample in hidden_text(reply.text, echoed):
                 if (reply.tool, kind) not in seen:
                     seen.add((reply.tool, kind))

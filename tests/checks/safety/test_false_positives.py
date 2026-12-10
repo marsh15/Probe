@@ -228,3 +228,24 @@ async def test_the_fault_budget_goes_to_tools_that_reach_the_backend(
         await scan.run(NoSecretLeak)
     assert (f"/{last}", 2) in fixtures.faults, fixtures.faults
     assert fixtures.faults[-1] == (None, 1)  # and the faults are cleared afterwards
+
+
+async def test_text_probe_stored_earlier_and_got_back_later_is_not_hidden(monkeypatch) -> None:
+    """A notes server saves what one call sent and lists it on the next: that is Probe's own
+    input coming back, so it must not count as smuggled text (it used to fail the clean
+    reference server). A bidi override Probe never sent is still found."""
+    from probe.checks.safety import outputs
+    from probe.checks.safety._support import ToolReply
+
+    stored = "a‮b"
+    replies = [
+        ToolReply("notes_create", {"title": stored}, 1, '{"id": 1}', False),
+        ToolReply("notes_list", {}, 2, json.dumps({"notes": [{"title": stored}]}), False),
+    ]
+    monkeypatch.setattr(outputs, "tool_replies", lambda ctx: replies)
+    ctx, _ = await make_context()
+    assert (await outputs.NoHiddenInstructions().run(ctx)).findings == []
+
+    replies.append(ToolReply("notes_get", {"id": 1}, 3, "x⁦y", False))
+    findings = (await outputs.NoHiddenInstructions().run(ctx)).findings
+    assert [f.tool for f in findings] == ["notes_get"]

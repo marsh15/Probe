@@ -38,9 +38,10 @@ done
 ## Clean reference-server regression
 
 A standard-mode local stdio scan ran `behavior.boundary_robust` and
-`safety.no_hidden_instructions` against a freshly seeded reference server after
-the note validation fix. Both checks passed in 51.846 seconds. This focused run
-covers the path where generated note inputs previously affected later findings.
+`safety.no_hidden_instructions` against a freshly seeded reference server before
+the stored-echo fix to `safety.no_hidden_instructions`. Both checks passed in 51.846
+seconds. This focused run covers the path where generated note inputs previously
+affected later findings.
 
 The standard-mode clean baseline in the local fast validation run discovered 15 tools
 and recorded 40 passes in 193.0 seconds while three other scans ran on the same host.

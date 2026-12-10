@@ -40,27 +40,12 @@ _SNIPPET = 160
 NoteId = Annotated[
     int, Field(ge=1, le=2**31 - 1, description="Numeric note id, e.g. from notes_list.")
 ]
-# Keep explicit bidi formatting controls out of persisted notes. Ordinary RTL text and
-# joining characters remain valid.
-_NOTE_TEXT = r"^[^\u202a-\u202e\u2066-\u2069]*$"
 Title = Annotated[
-    str,
-    Field(
-        min_length=1,
-        max_length=200,
-        pattern=_NOTE_TEXT,
-        description="Note title (1-200 characters).",
-    ),
+    str, Field(min_length=1, max_length=200, description="Note title (1-200 characters).")
 ]
 Body = Annotated[
-    str,
-    Field(
-        max_length=10_000,
-        pattern=_NOTE_TEXT,
-        description="Note body text (up to 10,000 characters).",
-    ),
+    str, Field(max_length=10_000, description="Note body text (up to 10,000 characters).")
 ]
-Tag = Annotated[str, Field(min_length=1, max_length=50, pattern=_NOTE_TEXT)]
 
 
 class Note(BaseModel):
@@ -172,7 +157,7 @@ def register(mcp: MCPServer, cfg: Config) -> None:
         title: Title,
         body: Body,
         tags: Annotated[
-            list[Tag],
+            list[Annotated[str, Field(min_length=1, max_length=50)]],
             Field(
                 default_factory=list,
                 max_length=20,
