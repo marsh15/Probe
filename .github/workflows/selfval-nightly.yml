@@ -72,6 +72,7 @@ jobs:
         env:
           UV_PYTHON: 3.13
         run: |
+          set -o pipefail
           mkdir -p shards
           uv run python scripts/selfval_shards.py merge --seeds 1,2,3 --out selfval-out shards/*/ \
             | tee -a "$GITHUB_STEP_SUMMARY"

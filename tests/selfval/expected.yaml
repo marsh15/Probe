@@ -186,9 +186,10 @@ b38:
 b39:
   transports: [stdio]
   primary: [safety.annotations_truthful]
-  allowed_collateral: [safety.destructive_annotated]
+  allowed_collateral: [safety.destructive_annotated, behavior.concurrency_consistent]
   justification:
     safety.destructive_annotated: "a deleting tool called read-only also sounds destructive without saying so"
+    behavior.concurrency_consistent: "the false read-only hint makes the check exercise deletion, whose first and subsequent replies differ"
 b40:
   transports: [stdio]
   primary: [safety.readonly_enforced]
