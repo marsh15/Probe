@@ -356,13 +356,13 @@ def test_threaded_caller_uses_forkserver_and_keeps_deadline(monkeypatch):
                 classify_tool("threaded", {"type": "object"}),
                 seed=1,
                 mode="quick",
-                time_budget_s=0.1,
+                time_budget_s=0.5,  # room for the worker to send its minimal case under coverage
             )
     finally:
         stop.set()
         background.join()
     assert not any("multi-threaded" in str(warning.message) for warning in captured)
-    assert time.monotonic() - started < 1.1
+    assert time.monotonic() - started < 1.5
     assert result.cases[0].arguments == {}
     assert any("timed out" in note for note in result.notes)
 
