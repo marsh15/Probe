@@ -42,12 +42,15 @@ jobs:
           echo "bugs: $bugs"
           uv run probe selfval --bugs "$bugs" --seeds "$SEED" --transports "$transport" \
             --workers 4 --out selfval-out
-      - name: Keep the shard report
+      # The summary plus every scan's report, trace and stderr (the reference server's data
+      # is synthetic), so a missed bug or a check error can be traced to its reason.
+      - name: Keep the shard results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: selfval-${{ matrix.seed }}-${{ strategy.job-index }}
-          path: selfval-out/selfval
+          path: selfval-out
+          retention-days: 14
           if-no-files-found: warn
 
   merge:
@@ -70,7 +73,6 @@ jobs:
           UV_PYTHON: 3.13
         run: |
           mkdir -p shards
-          for dir in shards/*/; do mkdir -p "$dir/selfval" && mv "$dir"/*.* "$dir/selfval/" 2>/dev/null || true; done
           uv run python scripts/selfval_shards.py merge --seeds 1,2,3 --out selfval-out shards/*/ \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the merged report
