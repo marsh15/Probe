@@ -421,6 +421,26 @@ async def test_backend_fault_is_cleared_when_burst_errors():
     assert fixtures.faults[-1] == (None, 1)
 
 
+@pytest.mark.parametrize("earlier_failed", [True, False])
+async def test_a_later_unconfirmed_crash_keeps_an_earlier_reproduced_failure(earlier_failed):
+    from probe.checks.operability._support import observation
+    from probe.checks.operability.burst import BurstResilient
+    from probe.engine.crash import TargetUnstable
+
+    fixtures = Fixtures()
+    peer = Peer(fixtures)
+    ctx, _ = await make_context(runner=FakeRunner(lambda: peer), fixtures=fixtures)
+    check = BurstResilient()
+    first = [observation(check, ctx, "crashed again", case="burst:x")] if earlier_failed else []
+    check._burst = AsyncMock(side_effect=[first, TargetUnstable()])
+    if earlier_failed:
+        assert (await check.run(ctx)).findings == first
+    else:
+        with pytest.raises(TargetUnstable):
+            await check.run(ctx)
+    assert fixtures.faults[-1] == (None, 1)
+
+
 async def test_metadata_timeout_is_a_failure_after_baseline():
     ctx, _ = await make_context()
     ctx.exchange = AsyncMock(return_value=Exchange(None, timed_out=True))

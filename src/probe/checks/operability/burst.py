@@ -5,12 +5,12 @@ import json
 import re
 from typing import Any
 
-from probe.checks.base import Check, CheckOutcome
+from probe.checks.base import FAILING, Check, CheckOutcome
 from probe.checks.context import ScanContext
 from probe.checks.operability._support import arguments, baseline, metadata, observation
 from probe.checks.registry import register
 from probe.checks.support import slug
-from probe.engine.crash import TargetCrashed
+from probe.engine.crash import TargetCrashed, TargetUnstable
 from probe.engine.outcomes import Finding, Severity, ToolInfo
 from probe.schema.spec import definition_problems
 from probe.wire.errors import MalformedMessage, OversizeMessage, StdoutNoise
@@ -175,6 +175,12 @@ class BurstResilient(Check):
                         f"burst-429:{slug(tool.name)}",
                         fault_routes=tuple(routes),
                     )
+            except (TargetCrashed, TargetUnstable):
+                # A crash this burst could not confirm (often: no restarts left) must not throw
+                # away a failure an earlier burst already reproduced.
+                if not any(f.severity in FAILING for f in findings):
+                    raise
+                break
             finally:
                 if armed:
                     await ctx.fixtures.backend_fault(None)
