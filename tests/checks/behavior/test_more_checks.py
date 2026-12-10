@@ -226,3 +226,30 @@ async def test_a_write_tool_without_idempotent_hint_is_flagged(tmp_path: Path) -
         result = await scan.run(IdempotencyDeclared)
     assert result.status is Status.FAIL
     assert {f.tool for f in result.findings} == {"get_greeting", "list_items", "add_item"}
+
+
+@pytest.mark.parametrize(("mode", "status"), [("standard", Status.PASS), ("deep", Status.FAIL)])
+async def test_deep_concurrency_reaches_a_race_behind_three_consistent_tools(
+    mode: str, status: Status, tmp_path: Path
+) -> None:
+    class LateRace(ToolsServer):
+        calls = 0
+
+        def handle(self, msg, headers):
+            if msg.get("method") == "tools/call" and msg["params"]["name"] == "e_racy":
+                self.calls += 1
+                text = "same" if self.calls <= 2 else f"call {self.calls}"
+                return result(msg["id"], {"content": [{"type": "text", "text": text}]})
+            return super().handle(msg, headers)
+
+    names = ["a_steady", "b_steady", "c_steady", "e_racy"]
+    peer = LateRace(
+        tools=[
+            {"name": n, "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": True}}
+            for n in names
+        ]
+    )
+    async with serve() as fake, http_scan(fake, tmp_path, server=peer, mode=mode) as scan:
+        await with_listing(scan)
+        verdict = await scan.run(ConcurrencyConsistent)
+    assert verdict.status is status, (verdict.status, verdict.reason, verdict.findings)

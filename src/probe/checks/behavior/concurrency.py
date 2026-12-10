@@ -25,7 +25,9 @@ from probe.wire.jsonrpc import ErrorResponse, Response, ResultResponse
 from probe.wire.session import Exchange
 
 _CALLS = 8
-_TOOLS_JUDGED = 3  # tools that get a burst
+# Tools that get a burst. Deep mode looks further: a race lives in one tool, and the first
+# few read tools that answer consistently need not include it.
+_TOOLS_JUDGED = {"standard": 3, "deep": 8}
 _TOOLS_TRIED = 8  # tools looked at to find those
 _RATE_LIMIT = re.compile(
     r"\b(?:rate[ _-]?limit(?:ed|ing)?|too many requests|(?:http|status(?: code)?)[ /:=]*429)\b",
@@ -115,7 +117,7 @@ class ConcurrencyConsistent(Check):
             args = next((c.arguments for c in plan.valid if isinstance(c.arguments, dict)), None)
             if tool.kind in WRITE_KINDS or args is None:
                 continue
-            if judged >= _TOOLS_JUDGED or tried >= _TOOLS_TRIED:
+            if judged >= _TOOLS_JUDGED.get(ctx.config.mode, 3) or tried >= _TOOLS_TRIED:
                 break
             tried += 1
             first = await ctx.establish_baseline(tool, args)
