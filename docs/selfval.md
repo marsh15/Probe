@@ -25,6 +25,17 @@ A local run (`--local`, or `--fast`) starts the server as a plain process. Check
 sandbox's fixtures are skipped there, so a local pass is quick feedback, not the full result:
 the nightly workflow (`.github/workflows/selfval-nightly.yml`) runs the sandbox version.
 
+The full sandbox run (every bug, both transports, seeds 1-3, deep mode) does not fit in one CI
+job, so the nightly splits it into 18 shards, one per seed and bug group, and then merges them:
+
+```sh
+uv run python scripts/selfval_shards.py bugs --transport stdio --part 2 --parts 5
+uv run python scripts/selfval_shards.py merge --seeds 1,2,3 --out selfval-out shard-dirs/*/
+```
+
+`merge` judges the combined results against the full schedule, so a shard that produced no
+report shows up as missing scans and fails the gate.
+
 ## Adding a bug
 
 1. Implement it behind `bugs.is_on("bNN")` in `reference/refserver` and list it in

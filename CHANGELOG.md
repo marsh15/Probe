@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Redesign the HTML report. A label at the top shows grade and coverage at equal weight, the highest severity found, and counts by severity. Sections are numbered and a sticky rail tracks them. Findings are grouped by severity, each with its evidence, why it matters, how to fix it, and a copyable repro command. Checks list failures first, link each failing check to its finding, and show a filter count and an empty state. Hazard colour appears only on checks that failed. The report keeps its single-file, no-network, no-script, print and accessibility guarantees. Design records are in `PRODUCT.md` and `DESIGN.md`.
 
 ### Fixed
-- Reject bidirectional formatting controls in reference-server note inputs before they reach later reads.
+- `safety.no_hidden_instructions` no longer flags invisible or bidirectional characters that Probe itself sent earlier in the scan and a server stored and returned later (a note saved by one call and listed by the next). This false positive failed the clean reference server.
+- Split the nightly sandbox self-validation into 18 parallel shards and re-judge their merged results against the full schedule, so the run finishes inside the job time limit and a lost shard still fails the gate (`scripts/selfval_shards.py`).
 - Keep GitHub Action evidence and detailed console output on the runner until publishing is enabled.
 - Reject empty explicit check selections and output directories with previous scan artifacts.
 - Keep partial reports on scan preparation errors and account for missing self-validation jobs.
