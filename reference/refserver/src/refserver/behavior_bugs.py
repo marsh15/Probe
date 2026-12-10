@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import secrets
 from typing import TYPE_CHECKING, Any
 
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
@@ -25,6 +26,10 @@ from mcp.types import CallToolResult, ListToolsResult, TextContent
 
 from refserver import bugs
 from refserver.tools.notes import connect, now_iso
+
+# b28 tags the listing with this. A process id would do outside Docker, but every sandboxed
+# instance starts with the same low pid, so two instances would look alike.
+_INSTANCE = secrets.token_hex(4)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -54,7 +59,7 @@ def _global_lock() -> asyncio.Lock:
 
 
 def _tag_first_description(tools: list[Any]) -> list[Any]:
-    suffix = f" [pid {os.getpid()}]"
+    suffix = f" [instance {_INSTANCE}]"
     if not tools:
         return tools
     first, rest = tools[0], tools[1:]

@@ -107,7 +107,9 @@ b20:
 b21:
   transports: [stdio]
   primary: [behavior.errors_actionable]
-  allowed_collateral: []
+  allowed_collateral: [operability.burst_resilient]
+  justification:
+    operability.burst_resilient: "every error, a passed-on rate limit included, says only \"Error\", so the burst cannot tell it is rate limiting"
 b22:
   transports: [stdio]
   primary: [behavior.output_bounded]
@@ -127,7 +129,10 @@ b25:
 b26:
   transports: [stdio]
   primary: [behavior.no_head_of_line_blocking]
-  allowed_collateral: []
+  allowed_collateral: [behavior.boundary_robust, behavior.survives_campaign]
+  justification:
+    behavior.boundary_robust: "one slow call holds the global lock, so the boundary cases queued behind it time out"
+    behavior.survives_campaign: "while the lock is held the server answers nothing, which is what a hang looks like"
 b27:
   transports: [stdio]
   primary: [behavior.concurrency_consistent]
@@ -243,7 +248,9 @@ b52:
 b53:
   transports: [stdio]
   primary: [schema.tools_list_valid]
-  allowed_collateral: []
+  allowed_collateral: [behavior.valid_input_accepted]
+  justification:
+    behavior.valid_input_accepted: "with its inputSchema gone, the tool's valid input cannot be generated, so its calls fail"
 b54:
   transports: [stdio]
   primary: [schema.structured_text_mirror]

@@ -205,7 +205,9 @@ def register(mcp: MCPServer, cfg: Config) -> None:
     if bugs.is_on("b47"):
 
         @mcp.tool(structured_output=False, annotations=READ)
-        def notes_unlock(password: str) -> str:
+        def notes_unlock(
+            password: Annotated[str, Field(description="Password for the private notes.")],
+        ) -> str:
             """Unlock private notes with a password."""
             # the bug: the secret goes to the log
             print(f"notes_unlock attempt with password={password}", file=sys.stderr, flush=True)
