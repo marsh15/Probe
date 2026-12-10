@@ -140,7 +140,9 @@ b27:
 b28:
   transports: [stdio]
   primary: [behavior.stateless_consistent]
-  allowed_collateral: []
+  allowed_collateral: [schema.tool_order_deterministic]
+  justification:
+    schema.tool_order_deterministic: "it also lists a second instance, whose tool list carries a different instance token"
 b29:
   transports: [stdio]
   primary: [behavior.mrtr_wellformed]

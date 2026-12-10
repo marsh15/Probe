@@ -226,9 +226,14 @@ class SubnetAllocator:
         return removed
 
 
+# Finite, so a stuck daemon still fails cleanup, but room for a daemon busy with several
+# sandboxed scans at once (10 s timed out on CI runners during the self-validation shards).
+_DOCKER_TIMEOUT_S = 30
+
+
 def docker_client() -> Any:
     """Finite SDK request timeout also bounds failure during cleanup."""
-    return docker.from_env(timeout=10)
+    return docker.from_env(timeout=_DOCKER_TIMEOUT_S)
 
 
 def require_safe_engine(client: Any) -> str:
