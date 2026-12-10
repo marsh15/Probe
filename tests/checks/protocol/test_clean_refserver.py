@@ -7,6 +7,7 @@ every NA is a precondition the scenario really lacks (wrong transport or era, no
 from pathlib import Path
 from typing import Any
 
+import probe.checks.official.conformance  # registers protocol.official.*
 import probe.checks.protocol  # noqa: F401 - registers the checks
 from probe.checks.registry import REGISTRY
 from probe.engine.outcomes import Status
