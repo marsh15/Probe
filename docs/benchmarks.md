@@ -45,7 +45,15 @@ affected later findings.
 
 The standard-mode clean baseline in the local fast validation run discovered 15 tools
 and recorded 40 passes in 193.0 seconds while three other scans ran on the same host.
-A warm, serial standard-mode median is still pending.
+
+A warm, serial standard-mode metadata scan had a median of **2.071 s** across five
+runs after one warm-up on macOS arm64 with Python 3.14.7. The recorded durations were
+4.232, 3.315, 1.757, 2.071, and 1.405 seconds. Each run passed
+`protocol.discover_implemented`, `schema.tools_list_valid`, `operability.startup_time`,
+and `safety.no_hidden_instructions` on the clean reference server's direct SDK transport.
+To repeat, use the metadata scan command above with `--mode standard --no-conformance`
+and add the discovery and startup checks to the selection. A warm median for the full
+standard catalog is still pending.
 
 ## Fast self-validation
 
@@ -62,6 +70,15 @@ false positives** and **zero unexpected failures**.
 Repeat with `make selfval-fast` from the repository root. The hosted result
 on the previous revision recorded one false positive and eight unexpected failures.
 The full sandbox accuracy gate remains open. [Previous hosted run](https://github.com/marsh15/Probe/actions/runs/46346502144)
+
+## Full sandbox self-validation
+
+The December 10, 2026 hosted run tested `56dee2d` in deep mode across the
+scheduled transports and seeds 1, 2, and 3. It detected **58 of 58** cases and
+recorded **zero clean-server false positives**. Its aggregate verdict was fail.
+Two burst checks exhausted the call budget before a follow-up, and a mislabeled
+delete tool produced an unexpected concurrency finding. The fixes need a fresh
+hosted result. [Hosted run and aggregate artifact](https://github.com/marsh15/Probe/actions/runs/48533621126)
 
 ## Model evaluation
 
@@ -84,5 +101,6 @@ means the report was collected. [Hosted run and artifact](https://github.com/mar
 | Prompts and resources | 7 | The expected named resources were absent. Prompt cases returned internal errors and need a focused check. |
 | Completion, JSON Schema, and statelessness | 3 | The completion method and the named schema tool were missing. The undeclared-capability assertion needs focused verification. |
 
-The reference profile's conformance verdict was fail. Probe accuracy is measured
-separately by self-validation.
+The December 10 run on `56dee2d` reproduced the same totals. The reference
+profile's conformance verdict was fail. Probe accuracy is measured separately
+by self-validation. [December 10 conformance artifact](https://github.com/marsh15/Probe/actions/runs/48533621126)

@@ -8,15 +8,17 @@ and [changelog](CHANGELOG.md) for what is implemented.
 | --- | --- |
 | Protocol, schema, behavior, safety, and operability checks | Implemented for their supported transports and modes |
 | Scoring, HTML, JSON, SARIF, diff, and reproduction bundles | Implemented |
-| Accuracy | The local fast subset detected 12 of 12 with zero false positives and zero unexpected failures. Hosted verification and full sandbox accuracy are pending. |
-| Official conformance | Delegation is implemented. The hosted suite returned 43 failed assertions and 11 unmet prerequisites. [Triage](docs/benchmarks.md#official-conformance). |
-| GitHub Action | Composite action available in this repo. Hosted smoke test and a tagged install remain release gates. |
+| Accuracy | The full hosted sandbox run detected 58 of 58 cases with zero clean-server false positives. The gate remains open after two check errors and one unexpected finding. [Run and triage](docs/benchmarks.md#full-sandbox-self-validation). |
+| Official conformance | The December 10 hosted suite returned 43 failed assertions and 11 unmet prerequisites. [Triage](docs/benchmarks.md#official-conformance). |
+| GitHub Action | The [hosted smoke test](https://github.com/marsh15/Probe/actions/runs/48533621343) passed. A tagged install remains a release gate. |
 | Model judge | Optional experiment, exercised with test doubles. Live-provider performance is unmeasured. |
 | First release | Package and release workflow prepared. Publishing requires a green gate and PyPI trusted publishing. |
 
 ## Release gates
 
-1. Pass the hosted CI matrix and record coverage at or above 85%.
+1. The [hosted CI matrix](https://github.com/marsh15/Probe/actions/runs/48533621343) passed
+   on `56dee2d`. An earlier coverage run reached 92.24% against the 85% threshold
+   and reported two test failures. A passing coverage run on the release commit remains open.
 2. Verify sandbox accuracy, Docker-specific checks, and conformance results. Publish the
    aggregate accuracy report from a completed run.
 3. Verify the hosted Action and date the 1.0.0 changelog entry.
