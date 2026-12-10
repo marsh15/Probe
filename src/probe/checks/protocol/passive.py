@@ -1,11 +1,13 @@
 """Protocol checks that read what already happened: result types, error codes, stdout."""
 
+import contextlib
 from typing import Any
 
 from probe.checks.base import Applicability, Check, CheckOutcome
 from probe.checks.context import ScanContext
 from probe.checks.protocol._support import ALL_MODES, main_messages, make_finding, response_methods
 from probe.checks.registry import register
+from probe.engine.budget import BudgetExhausted
 from probe.engine.outcomes import CheckMeta, DisclosureTier, Era, Family, Severity, Transport
 from probe.wire.errors import StdoutNoise
 
@@ -115,7 +117,10 @@ class ErrorCodeRanges(Check):
     async def run(self, ctx: ScanContext) -> CheckOutcome:
         # A scan that sends only valid requests never sees an invalid-params error, which is
         # exactly the code servers most often get wrong; provoke one so there is one to judge.
-        await ctx.exchange("tools/call", {}, case_id="error-code:invalid-params")
+        # Passive checks run last; when the scan's budget is already spent, the codes in the
+        # trace are still enough to judge, so a refused provocation is not an error.
+        with contextlib.suppress(BudgetExhausted):
+            await ctx.exchange("tools/call", {}, case_id="error-code:invalid-params")
         bad: list[tuple[dict[str, Any], str]] = []
         for record, message in _errors(ctx):
             code = message["error"].get("code")

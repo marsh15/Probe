@@ -20,6 +20,7 @@ from probe.checks.protocol.parity import EraParity
 from probe.checks.protocol.passive import ErrorCodeRanges, ResultTypePresent, StdoutClean
 from probe.checks.protocol.unknown_method import UnknownMethodError
 from probe.checks.protocol.version import UnsupportedVersionError
+from probe.engine.budget import Budget
 from probe.engine.crash import MAX_RESTARTS
 from probe.engine.outcomes import Severity, Status
 from probe.wire.jsonrpc import encode
@@ -238,6 +239,18 @@ async def test_error_codes_fail_for_a_reserved_code(tmp_path: Path) -> None:
         await scan.ctx.exchange("probe/reserved")
         result = await scan.run(ErrorCodeRanges)
     assert result.status is Status.FAIL
+    assert "reserved" in result.findings[0].message
+
+
+async def test_error_codes_are_judged_from_the_trace_when_the_budget_is_spent(
+    tmp_path: Path,
+) -> None:
+    async with scripted_scan(OddCodes, tmp_path) as scan:
+        await scan.ctx.exchange("probe/reserved")
+        scan.ctx.budget = Budget(1)
+        scan.ctx.budget.take()
+        result = await scan.run(ErrorCodeRanges)
+    assert result.status is Status.FAIL, result.reason
     assert "reserved" in result.findings[0].message
 
 
