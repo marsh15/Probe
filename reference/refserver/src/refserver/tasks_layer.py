@@ -153,6 +153,16 @@ def _error(request: dict[str, Any], code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": request["id"], "error": {"code": code, "message": message}}
 
 
+MISSING_CAPABILITY = -32021
+
+
+def _missing_extension(request: dict[str, Any]) -> dict[str, Any]:
+    """tasks.md: a client that did not declare the extension MUST get -32021 for tasks/*."""
+    reply = _error(request, MISSING_CAPABILITY, "Missing required client capability")
+    reply["error"]["data"] = {"requiredCapabilities": {"extensions": {EXTENSION_ID: {}}}}
+    return reply
+
+
 def _declares_extension(params: dict[str, Any]) -> bool:
     meta = params.get("_meta")
     caps = meta.get(CAPABILITIES_META) if isinstance(meta, dict) else None
@@ -196,6 +206,8 @@ class TasksLayer:
     def _task_method(
         self, message: dict[str, Any], method: str, params: dict[str, Any], owner: str | None
     ) -> dict[str, Any]:
+        if not _declares_extension(params):
+            return _missing_extension(message)
         task_id = params.get("taskId")
         if not isinstance(task_id, str):
             return _error(message, -32602, "Invalid params: taskId is required")

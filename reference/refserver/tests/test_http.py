@@ -251,6 +251,17 @@ async def test_tasks_requests_get_the_host_check(open_url: str) -> None:
     assert "taskId" not in response.text
 
 
+async def test_task_methods_without_the_extension_get_400_missing_capability(
+    open_url: str,
+) -> None:
+    body = task_get_body("whatever")
+    meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+    body["params"] = {"_meta": meta, "taskId": "whatever"}
+    response = await http_request("POST", f"{open_url}/mcp", headers=JSON_HEADERS, json=body)
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == -32021
+
+
 async def test_tasks_requests_are_only_answered_on_the_mcp_route(open_url: str) -> None:
     response = await http_request(
         "POST", f"{open_url}/somewhere-else", headers=JSON_HEADERS, json=export_body()

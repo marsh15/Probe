@@ -105,6 +105,20 @@ def test_a_client_that_did_not_declare_the_extension_is_left_to_the_sdk() -> Non
     assert TasksLayer(frozenset()).answer(export_call(tasks=False)) is None
 
 
+def test_task_methods_from_a_client_that_did_not_declare_the_extension_are_refused() -> None:
+    # tasks.md: servers MUST return -32021 for non-declaring clients issuing tasks/* requests.
+    layer = TasksLayer(frozenset())
+    created = layer.answer(export_call())
+    assert created is not None
+    task_id = created["result"]["taskId"]
+    for method in ("tasks/get", "tasks/update", "tasks/cancel"):
+        reply = layer.answer(request(method, {"taskId": task_id}, tasks=False))
+        assert reply is not None and "result" not in reply
+        assert reply["error"]["code"] == -32021
+        required = reply["error"]["data"]["requiredCapabilities"]
+        assert required == {"extensions": {EXTENSION_ID: {}}}
+
+
 def test_other_tools_and_legacy_requests_are_left_to_the_sdk() -> None:
     layer = TasksLayer(frozenset())
     assert layer.answer(request("tools/call", {"name": "notes_get", "arguments": {}})) is None

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Redesign the HTML report. A label at the top shows grade and coverage at equal weight, the highest severity found, and counts by severity. Sections are numbered and a sticky rail tracks them. Findings are grouped by severity, each with its evidence, why it matters, how to fix it, and a copyable repro command. Checks list failures first, link each failing check to its finding, and show a filter count and an empty state. Hazard colour appears only on checks that failed. The report keeps its single-file, no-network, no-script, print and accessibility guarantees. Design records are in `PRODUCT.md` and `DESIGN.md`.
 
 ### Fixed
+- The reference server answers `tasks/get`, `tasks/update` and `tasks/cancel` from a client that did not declare the Tasks extension with `-32021` and HTTP 400, as the Tasks specification requires, instead of `-32602`.
 - Reserve one call for the serial follow-up in `operability.burst_resilient` when the scan budget limits a burst.
 - Propagate the merged nightly self-validation verdict to the GitHub Actions job.
 - `safety.no_hidden_instructions` no longer flags invisible or bidirectional characters that Probe itself sent earlier in the scan and a server stored and returned later (a note saved by one call and listed by the next). This false positive failed the clean reference server.

@@ -264,7 +264,10 @@ class HttpMutationMiddleware:
             (b"content-type", b"application/json"),
             (b"content-length", str(len(payload)).encode()),
         ]
-        await send({"type": "http.response.start", "status": 200, "headers": headers})
+        error = reply.get("error")
+        # The spec requires 400 Bad Request for MissingRequiredClientCapability over HTTP.
+        status = 400 if isinstance(error, dict) and error.get("code") == -32021 else 200
+        await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": payload})
 
     def _rewrite_request_headers(self, headers: list[tuple[bytes, bytes]], message: Any) -> None:
