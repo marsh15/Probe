@@ -153,7 +153,11 @@ async def test_fixtures_profile_scan_wires_stdio_and_http(tmp_path):
             }
         )
         report = await run_scan(
-            RunConfig(out_dir=tmp_path / transport, profile=profile, only=["proto.discover"])
+            RunConfig(
+                out_dir=tmp_path / transport,
+                profile=profile,
+                only=["protocol.discover_implemented"],
+            )
         )
         assert report.scan.status == "completed", report.limitations
         assert_clean(require_docker(), report.scan.id)

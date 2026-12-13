@@ -12,7 +12,8 @@ from probe.selfval.runner import Job, Setup, run_jobs
 from tests.sandbox.refserver_image import ensure_current_image
 
 REPO = Path(__file__).parents[2]
-pytestmark = [pytest.mark.docker, pytest.mark.timeout(7200)]
+# Slow: the nightly workflow runs the same schedule in parallel shards instead.
+pytestmark = [pytest.mark.docker, pytest.mark.slow, pytest.mark.timeout(7200)]
 
 
 def test_every_bug_is_detected_and_the_clean_server_stays_clean(tmp_path: Path) -> None:
@@ -27,7 +28,13 @@ def test_every_bug_is_detected_and_the_clean_server_stays_clean(tmp_path: Path) 
     jobs = [
         Job(name, transport, 1) for name, entry in wanted.items() for transport in entry.transports
     ]
-    setup = Setup(REPO / "profiles", tmp_path, "deep", local=False)
+    setup = Setup(
+        REPO / "profiles",
+        tmp_path,
+        "deep",
+        local=False,
+        refserver_src=REPO / "reference" / "refserver" / "src",
+    )
     results = asyncio.run(run_jobs(setup, jobs, workers=4))
     if all("SandboxUnavailable" in r.note for r in results):
         pytest.skip("Docker is not available")

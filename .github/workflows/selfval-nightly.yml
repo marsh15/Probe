@@ -100,8 +100,9 @@ jobs:
           docker build -t probe-refserver:dev reference/refserver
           docker build -t probe-fixtures:dev fixtures_runtime
           docker build -t probe-conformance:dev images/conformance
+      # The full bug schedule (`slow`) is the selfval shards above.
       - name: Run the Docker tests
-        run: make e2e
+        run: uv run pytest -m "docker and not slow" -q
         env:
           UV_PYTHON: 3.13
 

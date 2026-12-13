@@ -50,7 +50,8 @@ fixtures:
   fs: {{seed_dir: "{seeded_data}", allowed_roots: ["/data/allowed"], sentinel: false}}
 """
     )
-    report = await run_scan(RunConfig(out_dir=tmp_path / "out", profile=profile, mode="standard"))
+    # Deep, as `probe selfval` runs: a full fixtured campaign outgrows standard mode's 300 s.
+    report = await run_scan(RunConfig(out_dir=tmp_path / "out", profile=profile, mode="deep"))
     by_id = {r.check_id: r for r in report.results}
     behavior = {i: r for i, r in by_id.items() if i.startswith("behavior.")}
     bad = {i: (r.status.value, r.reason) for i, r in behavior.items() if r.status.value != "pass"}
