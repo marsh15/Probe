@@ -52,8 +52,20 @@ runs after one warm-up on macOS arm64 with Python 3.14.7. The recorded durations
 `protocol.discover_implemented`, `schema.tools_list_valid`, `operability.startup_time`,
 and `safety.no_hidden_instructions` on the clean reference server's direct SDK transport.
 To repeat, use the metadata scan command above with `--mode standard --no-conformance`
-and add the discovery and startup checks to the selection. A warm median for the full
-standard catalog is still pending.
+and add the discovery and startup checks to the selection.
+
+## Full standard-mode scan
+
+On December 13, 2026, the hosted nightly workflow scanned the clean reference server in the
+Docker sandbox with the full standard-mode catalog (`profiles/refserver.yaml`, 15 tools,
+conformance off) on a GitHub `ubuntu-latest` runner. After one warm-up scan, three timed scans
+took **54.169**, **53.955**, and **54.127 s**, a median of **54.1 s**. The target is at most 90 s
+for a server with up to 15 tools. The warm-up took 56.4 s. The `benchmark` job in
+`.github/workflows/selfval-nightly.yml` repeats the measurement.
+[Hosted run](https://github.com/marsh15/Probe/actions/runs/49109924955)
+
+The profile has no fixtures, so the sandbox-only safety campaigns are not applicable in this
+measurement. Deep-mode self-validation runs them with fixtures.
 
 ## Fast self-validation
 
@@ -73,12 +85,29 @@ The full sandbox accuracy gate remains open. [Previous hosted run](https://githu
 
 ## Full sandbox self-validation
 
+The December 13, 2026 hosted run tested `5acecc9` in deep mode across the scheduled
+transports and seeds 1, 2, and 3. It detected **58 of 58** cases with **zero clean-server
+false positives**, **zero unexpected failures**, and no check errors. The merged verdict
+passed.
+
+| Family | Detected | Total |
+| --- | ---: | ---: |
+| Behavior | 16 | 16 |
+| Operability | 5 | 5 |
+| Protocol | 11 | 11 |
+| Safety | 14 | 14 |
+| Schema | 12 | 12 |
+
+[Hosted run and aggregate artifact](https://github.com/marsh15/Probe/actions/runs/49109924955)
+
+### Earlier runs
+
 The December 10, 2026 hosted run tested `56dee2d` in deep mode across the
 scheduled transports and seeds 1, 2, and 3. It detected **58 of 58** cases and
 recorded **zero clean-server false positives**. Its aggregate verdict was fail.
 Two burst checks exhausted the call budget before a follow-up, and a mislabeled
-delete tool produced an unexpected concurrency finding. The fixes need a fresh
-hosted result. [Hosted run and aggregate artifact](https://github.com/marsh15/Probe/actions/runs/48533621126)
+delete tool produced an unexpected concurrency finding. The December 13 run confirms
+the fixes. [Hosted run and aggregate artifact](https://github.com/marsh15/Probe/actions/runs/48533621126)
 
 ## Model evaluation
 
@@ -92,6 +121,10 @@ against the reference server at `ed0adbf`. The official suite v0.2.0-alpha.11
 reported **43 failed assertions** and **11 checks with unmet prerequisites**. The
 workflow uses `--fail-on none` to retain the report, so its successful job status
 means the report was collected. [Hosted run and artifact](https://github.com/marsh15/Probe/actions/runs/46747347122)
+
+After the Tasks gating fix described below, the December 13 run on `5acecc9` reported **42 failed
+assertions** and the same 11 unmet prerequisites.
+[December 13 run](https://github.com/marsh15/Probe/actions/runs/49109924955)
 
 | Scenario area | Failed assertions | Triage |
 | --- | ---: | --- |
