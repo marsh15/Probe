@@ -104,3 +104,26 @@ means the report was collected. [Hosted run and artifact](https://github.com/mar
 The December 10 run on `56dee2d` reproduced the same totals. The reference
 profile's conformance verdict was fail. Probe accuracy is measured separately
 by self-validation. [December 10 conformance artifact](https://github.com/marsh15/Probe/actions/runs/48533621126)
+
+A December 13 review of the December 12 artifact checked the cases marked for focused
+verification against the 2026-07-28 specification snapshot:
+
+- **Fixed in the reference server.** `tasks/get`, `tasks/update`, and `tasks/cancel` from a
+  client that did not declare the Tasks extension now return `-32021` with
+  `requiredCapabilities` and HTTP 400, as `tasks.md` requires. They previously returned
+  `-32602`. This closes `TasksMethodsGatedWithoutExtension`.
+- **SDK behavior, not reference-server code.** The `mcp` 2.3.0 server answers an unknown tool
+  with an `isError` tool result. The specification lists an unknown tool as a protocol error
+  (`-32602`). The suite's undeclared-capability cases call tools the reference server does not
+  have, so this causes `ServerRejectsUndeclaredCapability` and
+  `Sep2663ServerReturnsMissingCapabilityWhenRequired`. The SDK also advertises `prompts` with
+  no prompts registered and answers `prompts/get` for an unknown name with `-32603`, where the
+  specification says `-32602`. This causes the four `PromptsGet*` cases and
+  `InputRequiredResultNonToolIncomplete`.
+- **Suite fixtures absent by design.** The remaining cases call tools, prompts, and resources
+  named by the suite's own test server (`test_tool_with_task`, `slow_compute`,
+  `json_schema_2020_12_tool`, `test://static-text`) or expect audio, image, progress, and
+  multi-round content the reference server does not produce.
+
+Probe has no native check that an unknown tool returns a protocol error. That gap is
+recorded in [limitations](limitations.md).

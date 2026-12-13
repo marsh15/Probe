@@ -24,3 +24,7 @@
   Host errors and explicitly missing prerequisites affect whether the suite can reach a verdict.
   A report can retain completed failures alongside a note about incomplete coverage. Use
   `--no-conformance` to skip the suite.
+- **Unknown-tool errors.** No native check asks whether calling a tool that does not exist
+  returns the `-32602` protocol error the specification describes. A server that answers with an
+  `isError` tool result instead passes Probe's native checks. The official conformance suite
+  can expose the difference indirectly.
