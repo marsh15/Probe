@@ -40,8 +40,10 @@ jobs:
           bugs=$(uv run python scripts/selfval_shards.py bugs \
             --transport "$transport" --part "$part" --parts "$parts")
           echo "bugs: $bugs"
+          # Three, not four: with four sandboxed scans on a 4-vCPU runner the Docker daemon
+          # stalled past the client's 30 s timeout during a fixture reset and aborted a scan.
           uv run probe selfval --bugs "$bugs" --seeds "$SEED" --transports "$transport" \
-            --workers 4 --out selfval-out
+            --workers 3 --out selfval-out
       # The summary plus every scan's report, trace and stderr (the reference server's data
       # is synthetic), so a missed bug or a check error can be traced to its reason.
       - name: Keep the shard results
@@ -82,6 +84,53 @@ jobs:
         with:
           name: selfval
           path: selfval-out/selfval
+
+  # The Docker-marked tests (`make e2e`), which the per-push CI cannot run.
+  e2e:
+    name: Docker end-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+      - name: Build the images
+        run: |
+          docker build -t probe-refserver:dev reference/refserver
+          docker build -t probe-fixtures:dev fixtures_runtime
+          docker build -t probe-conformance:dev images/conformance
+      - name: Run the Docker tests
+        run: make e2e
+        env:
+          UV_PYTHON: 3.13
+
+  # Not a gate: full-catalog standard-mode scans of the clean reference server in the sandbox,
+  # one warm-up then three timed runs, for docs/benchmarks.md.
+  benchmark:
+    name: Standard-mode scan time
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+      - name: Build the images
+        run: |
+          docker build -t probe-refserver:dev reference/refserver
+          docker build -t probe-fixtures:dev fixtures_runtime
+      - name: Time the scans
+        env:
+          UV_PYTHON: 3.13
+        run: |
+          set -o pipefail
+          for run in warmup 1 2 3; do
+            uv run probe run --image probe-refserver:dev --profile profiles/refserver.yaml \
+              --mode standard --no-conformance --fail-on none --out "bench-$run" > /dev/null
+            python3 -c "import json,sys; r=json.load(open(sys.argv[1])); s=r['scan']; print(sys.argv[2], s['status'], s['duration_ms'] / 1000, 's', len(r['tools']), 'tools')" "bench-$run/report.json" "$run" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
   # Not part of the accuracy gate: the official suite against the clean reference server over
   # HTTP, so its results can be read and triaged.

@@ -31,6 +31,19 @@ jobs:
         env:
           UV_PYTHON: ${{ matrix.python-version }}
 
+  coverage:
+    name: Coverage (Python 3.13, at least 85%)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+      - name: Run the tests with coverage
+        run: make cov
+        env:
+          UV_PYTHON: 3.13
+
   selfval-fast:
     name: Self-validation, fast subset (no Docker)
     runs-on: ubuntu-latest
