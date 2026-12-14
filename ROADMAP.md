@@ -8,21 +8,22 @@ and [changelog](CHANGELOG.md) for what is implemented.
 | --- | --- |
 | Protocol, schema, behavior, safety, and operability checks | Implemented for their supported transports and modes |
 | Scoring, HTML, JSON, SARIF, diff, and reproduction bundles | Implemented |
-| Accuracy | The full hosted sandbox run detected 58 of 58 cases with zero clean-server false positives. The gate remains open after two check errors and one unexpected finding. [Run and triage](docs/benchmarks.md#full-sandbox-self-validation). |
-| Official conformance | The December 10 hosted suite returned 43 failed assertions and 11 unmet prerequisites. [Triage](docs/benchmarks.md#official-conformance). |
-| GitHub Action | The [hosted smoke test](https://github.com/marsh15/Probe/actions/runs/48533621343) passed. A tagged install remains a release gate. |
+| Accuracy | The December 13 hosted sandbox run detected 58 of 58 cases with zero clean-server false positives, zero unexpected failures, and no check errors. [Run](docs/benchmarks.md#full-sandbox-self-validation) |
+| Speed | A full standard-mode scan of the 15-tool reference server took a median 54.1 s on a hosted runner, against a 90 s target. [Measurement](docs/benchmarks.md#full-standard-mode-scan) |
+| Official conformance | 42 failed assertions and 11 unmet prerequisites, triaged as SDK behavior or suite fixtures the reference server does not have. [Triage](docs/benchmarks.md#official-conformance) |
+| Test coverage | 92.45% on `src/probe` against the 85% threshold, enforced by CI on every push. |
+| GitHub Action | The composite Action smoke test passes in CI. A tagged install remains a release gate. |
 | Model judge | Optional experiment, exercised with test doubles. Live-provider performance is unmeasured. |
-| First release | Package and release workflow prepared. Publishing requires a green gate and PyPI trusted publishing. |
+| First release | The package builds, installs in a clean environment, and renders every report format. Publishing needs PyPI trusted publishing and a version tag. |
 
 ## Release gates
 
-1. The [hosted CI matrix](https://github.com/marsh15/Probe/actions/runs/48533621343) passed
-   on `56dee2d`. An earlier coverage run reached 92.24% against the 85% threshold
-   and reported two test failures. A passing coverage run on the release commit remains open.
-2. Verify sandbox accuracy, Docker-specific checks, and conformance results. Publish the
-   aggregate accuracy report from a completed run.
-3. Verify the hosted Action and date the 1.0.0 changelog entry.
-4. Publish and verify the PyPI package and GHCR images using the [release guide](docs/releasing.md).
+1. Done: CI (three Python versions, macOS, coverage, fast self-validation, Action smoke test)
+   and the nightly sandbox self-validation, Docker tests, conformance, and timing jobs.
+2. Owner: configure PyPI trusted publishing, date the 1.0.0 changelog entry, and push the
+   `v1.0.0` tag, following the [release guide](docs/releasing.md).
+3. Owner: make the GHCR images public and verify the PyPI package, the images, and the tagged
+   Action from a clean machine.
 
 ## Deferred
 
