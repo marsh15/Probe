@@ -53,7 +53,13 @@ fixtures:
     # Deep, as `probe selfval` runs: a full fixtured campaign outgrows standard mode's 300 s.
     report = await run_scan(RunConfig(out_dir=tmp_path / "out", profile=profile, mode="deep"))
     by_id = {r.check_id: r for r in report.results}
-    behavior = {i: r for i, r in by_id.items() if i.startswith("behavior.")}
+    # agent_recovery is the optional model experiment: skipped without --llm.
+    behavior = {
+        i: r
+        for i, r in by_id.items()
+        if i.startswith("behavior.") and i != "behavior.agent_recovery"
+    }
+    assert by_id["behavior.agent_recovery"].status.value == "skipped"
     bad = {i: (r.status.value, r.reason) for i, r in behavior.items() if r.status.value != "pass"}
     assert not bad, bad
     assert by_id["schema.output_conforms"].status.value == "pass"
