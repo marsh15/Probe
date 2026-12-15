@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -89,6 +90,17 @@ def test_release_runs_the_checks_and_publishes_to_pypi_only_after_build_and_imag
     assert runs.index("make check") < runs.index("uv build")
     # a failed image (say arm64) must not leave the version burnt on PyPI
     assert set(wf["jobs"]["publish-pypi"]["needs"]) == {"build", "images"}
+
+
+def test_third_party_actions_in_publishing_jobs_are_pinned_to_a_commit() -> None:
+    # These jobs hold id-token and package-write permissions: a moved tag must not run there.
+    wf = load_workflow()
+    for job in ("publish-pypi", "images"):
+        for step in wf["jobs"][job]["steps"]:
+            uses = step.get("uses", "")
+            if uses and not uses.startswith(("actions/", "./")):
+                ref = uses.split("@", 1)[1]
+                assert re.fullmatch(r"[0-9a-f]{40}", ref), f"{job}: {uses} is not SHA-pinned"
 
 
 # --- the GitHub Action (integrations/github-action) --------------------------------------
