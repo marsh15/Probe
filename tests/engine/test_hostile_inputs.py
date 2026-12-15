@@ -194,3 +194,19 @@ async def test_deep_server_text_scan_writes_report(tmp_path, monkeypatch):
     check = next(r for r in report.results if r.check_id == "schema.structured_text_mirror")
     assert check.status is Status.FAIL
     assert write_report(report, tmp_path).is_file()
+
+
+async def test_a_failed_sandbox_cleanup_is_reported_not_swallowed(tmp_path, monkeypatch, capsys):
+    class LeakyRunner(FakeRunner):
+        async def stop(self) -> None:
+            await super().stop()
+            raise RuntimeError("sandbox cleanup incomplete: network probe-pub-x in use")
+
+    def runner(cfg, resolved, recorder, *args):
+        return LeakyRunner(ToolsServer, recorder=recorder)
+
+    monkeypatch.setattr(import_module("probe.engine.runscan"), "_make_runner", runner)
+    report = await run_scan(RunConfig(out_dir=tmp_path, only=["schema.cache_fields_present"]))
+    assert report.scan.status == "completed"  # the verdicts stand
+    err = capsys.readouterr().err
+    assert "sandbox cleanup incomplete" in err and "probe sandbox gc" in err

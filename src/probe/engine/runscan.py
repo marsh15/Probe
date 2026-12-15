@@ -9,6 +9,7 @@ import contextlib
 import fnmatch
 import os
 import platform
+import sys
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -363,8 +364,15 @@ async def run_scan(cfg: RunConfig) -> ScanReport:
         return _redacted(await _scan(cfg, ctx, started, scan_id, selected, excluded), secrets)
     finally:
         if runner is not None:
-            with contextlib.suppress(Exception):
+            try:
                 await runner.stop()
+            except Exception as exc:
+                # The verdicts stand, but leftover containers or networks must not go unnoticed.
+                print(
+                    f"warning: {sanitize_console(str(exc))}; "
+                    "run `probe sandbox gc` to remove what is left",
+                    file=sys.stderr,
+                )
         with contextlib.suppress(Exception):
             recorder.close()
 
