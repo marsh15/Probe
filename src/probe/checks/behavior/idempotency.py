@@ -1,6 +1,7 @@
 """What a tool says about repeating a call, and whether it holds to it."""
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 from probe.checks.base import Applicability, Check, CheckOutcome
@@ -24,9 +25,15 @@ _KEY_PARAM = re.compile(r"idempotency_?key|request_?id|client_?token", re.IGNORE
 _WRITES = frozenset({"write", "destructive"})
 
 
-def contract(ctx: ScanContext, tool: ToolInfo) -> tuple[bool | None, str]:
+def contract(
+    ctx: ScanContext, tool: ToolInfo, sent: Mapping[str, Any] | None = None
+) -> tuple[bool | None, str]:
     """(is it promised idempotent, where the promise comes from): profile, then annotation, then
-    an idempotency-key parameter. (None, "") if nothing is said."""
+    an idempotency-key parameter. (None, "") if nothing is said.
+
+    With ``sent`` (the arguments that were replayed), a key parameter counts only if the call
+    actually carried a key: a server cannot deduplicate on a key it never received.
+    """
     override = ctx.profile.override_for(tool.name) if ctx.profile is not None else None
     if override is not None and override.idempotent is not None:
         return override.idempotent, "the profile"
@@ -34,7 +41,12 @@ def contract(ctx: ScanContext, tool: ToolInfo) -> tuple[bool | None, str]:
     if isinstance(hint, bool):
         return hint, "the idempotentHint annotation"
     properties = tool.input_schema.get("properties")
-    if isinstance(properties, dict) and any(_KEY_PARAM.fullmatch(p) for p in properties):
+    keys = (
+        [p for p in properties if _KEY_PARAM.fullmatch(p)] if isinstance(properties, dict) else []
+    )
+    if sent is not None:
+        keys = [k for k in keys if sent.get(k) not in (None, "")]
+    if keys:
         return True, "an idempotency key parameter"
     return None, ""
 
@@ -138,7 +150,8 @@ class ReplayIdempotent(Check):
             judged += 1
             if not changed_anything(diff):
                 continue
-            promised, source = contract(ctx, tools[name])
+            sent = case.arguments if isinstance(case.arguments, dict) else {}
+            promised, source = contract(ctx, tools[name], sent)
             if promised is False:
                 continue
             findings.append(
