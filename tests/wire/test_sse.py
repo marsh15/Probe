@@ -71,6 +71,12 @@ def test_bad_retry_and_nul_id_are_ignored() -> None:
     assert events == [SseEvent(event=None, data="x", id=None, retry=None)]
 
 
+def test_oversized_retry_is_ignored_not_raised() -> None:
+    # int() refuses strings over 4300 digits; a hostile server must not crash the parser
+    events, _ = parse(b"retry: " + b"9" * 5000 + b"\ndata: x\n\n")
+    assert events == [SseEvent(event=None, data="x", id=None, retry=None)]
+
+
 def test_unknown_fields_are_ignored() -> None:
     events, _ = parse(b"bogus: 1\ndata: x\n\n")
     assert [e.data for e in events] == ["x"]

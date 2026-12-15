@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 
 _LINE_END = re.compile(r"\r\n|\r|\n")
+# A longer retry value is ignored: int() refuses over 4300 digits, and no real delay needs more.
+_MAX_RETRY_DIGITS = 18
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,5 +94,10 @@ class SseParser:
         elif name == "id":
             if "\x00" not in value:
                 self._id = value
-        elif name == "retry" and value.isascii() and value.isdigit():
+        elif (
+            name == "retry"
+            and value.isascii()
+            and value.isdigit()
+            and len(value) <= _MAX_RETRY_DIGITS
+        ):
             self._retry = int(value)
