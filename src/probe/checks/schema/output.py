@@ -17,13 +17,13 @@ from probe.wire.limits import MAX_MESSAGE_BYTES
 _MAX_PROBLEMS = 3
 
 
-def output_problems(schema: Any, value: Any) -> list[str]:
-    """Why ``value`` does not satisfy ``schema`` (empty if it does or cannot be judged)."""
+def output_problems(schema: Any, value: Any) -> list[str] | None:
+    """Why ``value`` does not satisfy ``schema``: empty if it does, None if it cannot be judged."""
     try:
         validator = validator_for(schema, default=Draft202012Validator)(schema)
         errors = sorted(validator.iter_errors(value), key=lambda e: list(e.absolute_path))
-    except Exception:  # an unresolvable ref or an exotic schema: not the server's fault here
-        return []
+    except Exception:  # an unresolvable ref or an exotic schema: schema.refs_resolvable's case
+        return None
     return [
         f"{'/'.join(str(p) for p in e.absolute_path) or '(root)'}: {e.message[:160]}"
         for e in errors[:_MAX_PROBLEMS]
@@ -76,16 +76,25 @@ class OutputConforms(Check):
             return CheckOutcome.na("no call of a tool with an outputSchema succeeded")
         schemas = {t.name: t.output_schema for t in ctx.tools}
         bad: dict[str, list[Verdict]] = {}
+        judged = 0
         for o in calls:
             structured = (o.result or {}).get("structuredContent")
             if structured is None:
                 reason = "structuredContent is missing"
             else:
                 problems = output_problems(schemas[o.case.tool], structured)
+                if problems is None:
+                    continue  # the schema itself is unusable; nothing was checked
+                judged += 1
                 if not problems:
                     continue
                 reason = "; ".join(problems)
             bad.setdefault(o.case.tool, []).append(Verdict(o, reason))
+        if not bad and not judged:
+            return CheckOutcome.na(
+                "results could not be validated: every outputSchema involved is unusable "
+                "(see schema.refs_resolvable)"
+            )
         return CheckOutcome(
             tool_findings(
                 self,

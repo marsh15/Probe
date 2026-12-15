@@ -150,6 +150,30 @@ async def test_missing_structured_content_is_an_output_failure(tmp_path: Path) -
     assert result.status is Status.FAIL
 
 
+async def test_an_output_schema_that_cannot_be_used_is_not_a_pass(tmp_path: Path) -> None:
+    # A dangling $ref is schema.refs_resolvable's finding; here nothing could be validated,
+    # so claiming the results conform would be false.
+    async with scan_of(tmp_path) as scan:
+        await with_listing(scan)
+        scan.ctx.tools = [
+            t.model_copy(update={"output_schema": {"$ref": "#/$defs/missing"}})
+            if t.name == "list_items"
+            else t
+            for t in scan.ctx.tools
+        ]
+        result = await scan.run(OutputConforms)
+    assert result.status is Status.NA, (result.status, result.reason)
+    assert "could not be validated" in (result.reason or "")
+
+
+async def test_pagination_out_of_budget_is_not_a_pass(tmp_path: Path) -> None:
+    async with scan_of(tmp_path) as scan:
+        await with_listing(scan)
+        scan.ctx.budget.used = scan.ctx.budget._limit  # the scan's call budget is spent
+        result = await scan.run(PaginationSound)
+    assert result.status is Status.ERROR, (result.status, result.reason)
+
+
 class CounterFixtures:
     """Fixture stand-in that watches the number of marks the server's add_item wrote."""
 

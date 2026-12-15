@@ -105,7 +105,8 @@ async def _walk_list(ctx: ScanContext, method: str, key: str) -> list[Problem]:
                     )
                 )
     except BudgetExhausted:
-        pass
+        if not problems:
+            raise  # nothing judged: the engine reports the check as interrupted, not passed
     return problems
 
 
@@ -194,7 +195,8 @@ async def _walk_tool(ctx: ScanContext, tool: ToolInfo, base: dict[str, Any]) -> 
                     )
                 )
     except BudgetExhausted:
-        pass
+        if not problems:
+            raise  # nothing judged: the engine reports the check as interrupted, not passed
     return problems
 
 
@@ -224,15 +226,21 @@ class PaginationSound(Check):
 
     async def run(self, ctx: ScanContext) -> CheckOutcome:
         found: list[tuple[str | None, Problem]] = []
-        for method, key in _LIST_METHODS.items():
-            found += [(None, p) for p in await _walk_list(ctx, method, key)]
-        book = await campaign(ctx)
-        for plan in book.plans:
-            first = next((c.arguments for c in plan.valid if isinstance(c.arguments, dict)), None)
-            if first is None or plan.tool.kind != "read":
-                continue
-            base = drop_paging(first)
-            found += [(plan.tool.name, p) for p in await _walk_tool(ctx, plan.tool, base)]
+        try:
+            for method, key in _LIST_METHODS.items():
+                found += [(None, p) for p in await _walk_list(ctx, method, key)]
+            book = await campaign(ctx)
+            for plan in book.plans:
+                first = next(
+                    (c.arguments for c in plan.valid if isinstance(c.arguments, dict)), None
+                )
+                if first is None or plan.tool.kind != "read":
+                    continue
+                base = drop_paging(first)
+                found += [(plan.tool.name, p) for p in await _walk_tool(ctx, plan.tool, base)]
+        except BudgetExhausted:
+            if not found:
+                raise
         findings: list[Finding] = [
             make_finding(
                 self,
