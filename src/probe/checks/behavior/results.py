@@ -4,8 +4,6 @@ import json
 import re
 from typing import Any
 
-from jsonschema.validators import Draft202012Validator, validator_for
-
 from probe.checks.base import Applicability, Check, CheckOutcome
 from probe.checks.behavior._campaign import Outcome, campaign, run_case
 from probe.checks.behavior._support import (
@@ -19,6 +17,7 @@ from probe.checks.context import ScanContext
 from probe.checks.registry import register
 from probe.engine.outcomes import CheckMeta, DisclosureTier, Era, Family, Severity, ToolInfo
 from probe.engine.outcomes import Transport as TransportKind
+from probe.schema.bounded import judge
 from probe.schema.cases import Case
 from probe.wire.limits import MAX_MESSAGE_BYTES, MAX_RESULT_BYTES_CHECK
 
@@ -34,14 +33,14 @@ _MAX_TOOLS = 6
 # A tool that caps its data at 1 MiB wraps it in JSON, and escaping (newlines, quotes) adds a
 # few percent; an unbounded tool is off by far more than that.
 _FRAMING_SLACK = MAX_RESULT_BYTES_CHECK // 10
+_VALIDATE_S = 2.0
 
 
 def _valid(tool: ToolInfo, arguments: Any) -> bool:
-    schema = tool.input_schema
-    try:
-        return bool(validator_for(schema, default=Draft202012Validator)(schema).is_valid(arguments))
-    except Exception:
-        return False
+    """Do the arguments fit the tool's own schema? (Offline and bounded: the schema is the
+    server's.) A schema that cannot be used, or takes too long, counts as not fitting."""
+    [verdict] = judge([(tool.input_schema, arguments)], deadline_s=_VALIDATE_S)
+    return verdict == []
 
 
 def _properties(tool: ToolInfo) -> dict[str, Any]:

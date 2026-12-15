@@ -10,8 +10,6 @@ The check is informational and has no weight in the score.
 from dataclasses import dataclass
 from typing import Any
 
-import jsonschema
-
 from probe.checks.base import Check, CheckOutcome
 from probe.checks.behavior._campaign import Outcome, campaign, outcomes
 from probe.checks.context import ScanContext
@@ -31,6 +29,7 @@ from probe.engine.outcomes import (
 )
 from probe.llm.budget import LlmBudgetExhausted
 from probe.llm.judge import Judge, JudgeError, JudgeResult
+from probe.schema.bounded import judge
 
 CASES_PER_TOOL = 3
 STATS_KEY = "llm_stats"
@@ -51,13 +50,9 @@ class Tally:
 
 
 def _fits(schema: dict[str, Any], args: dict[str, Any]) -> bool:
-    try:
-        jsonschema.Draft202012Validator(schema).validate(args)
-    except jsonschema.SchemaError:
-        return True  # a broken schema cannot rule the proposal out
-    except jsonschema.ValidationError:
-        return False
-    return True
+    # A schema that cannot be used (or is too slow to apply) cannot rule the proposal out.
+    [verdict] = judge([(schema, args)], deadline_s=2.0)
+    return not verdict
 
 
 def _may_run(ctx: ScanContext, tool: ToolInfo) -> bool:

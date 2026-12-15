@@ -1,9 +1,8 @@
 """Checks on the structured results of tool calls that succeeded."""
 
+import asyncio
 import json
 from typing import Any
-
-from jsonschema.validators import Draft202012Validator, validator_for
 
 from probe.checks.base import Applicability, Check, CheckOutcome
 from probe.checks.behavior._campaign import Outcome, by_tool, campaign, outcomes
@@ -12,22 +11,8 @@ from probe.checks.context import ScanContext
 from probe.checks.registry import register
 from probe.checks.schema._support import ALL_MODES
 from probe.engine.outcomes import CheckMeta, DisclosureTier, Era, Family, Severity, Transport
+from probe.schema.bounded import judge
 from probe.wire.limits import MAX_MESSAGE_BYTES
-
-_MAX_PROBLEMS = 3
-
-
-def output_problems(schema: Any, value: Any) -> list[str] | None:
-    """Why ``value`` does not satisfy ``schema``: empty if it does, None if it cannot be judged."""
-    try:
-        validator = validator_for(schema, default=Draft202012Validator)(schema)
-        errors = sorted(validator.iter_errors(value), key=lambda e: list(e.absolute_path))
-    except Exception:  # an unresolvable ref or an exotic schema: schema.refs_resolvable's case
-        return None
-    return [
-        f"{'/'.join(str(p) for p in e.absolute_path) or '(root)'}: {e.message[:160]}"
-        for e in errors[:_MAX_PROBLEMS]
-    ]
 
 
 def _with_output_schema(ctx: ScanContext) -> set[str]:
@@ -76,24 +61,27 @@ class OutputConforms(Check):
             return CheckOutcome.na("no call of a tool with an outputSchema succeeded")
         schemas = {t.name: t.output_schema for t in ctx.tools}
         bad: dict[str, list[Verdict]] = {}
-        judged = 0
+        # A key that is present with a null value is a result like any other (the spec allows
+        # any JSON value); only an absent key is missing.
+        present = [o for o in calls if "structuredContent" in (o.result or {})]
         for o in calls:
-            structured = (o.result or {}).get("structuredContent")
-            if structured is None:
-                reason = "structuredContent is missing"
-            else:
-                problems = output_problems(schemas[o.case.tool], structured)
-                if problems is None:
-                    continue  # the schema itself is unusable; nothing was checked
-                judged += 1
-                if not problems:
-                    continue
-                reason = "; ".join(problems)
-            bad.setdefault(o.case.tool, []).append(Verdict(o, reason))
+            if o not in present:
+                bad.setdefault(o.case.tool, []).append(Verdict(o, "structuredContent is missing"))
+        # The schema is the server's: validate offline and within a deadline (a hostile regex).
+        verdicts = await asyncio.to_thread(
+            judge, [(schemas[o.case.tool], (o.result or {})["structuredContent"]) for o in present]
+        )
+        judged = 0
+        for o, problems in zip(present, verdicts, strict=True):
+            if problems is None:
+                continue  # an unusable schema, or out of time: nothing was checked
+            judged += 1
+            if problems:
+                bad.setdefault(o.case.tool, []).append(Verdict(o, "; ".join(problems)))
         if not bad and not judged:
             return CheckOutcome.na(
                 "results could not be validated: every outputSchema involved is unusable "
-                "(see schema.refs_resolvable)"
+                "(see schema.refs_resolvable) or took too long to apply"
             )
         return CheckOutcome(
             tool_findings(
@@ -153,7 +141,7 @@ class StructuredTextMirror(Check):
     async def run(self, ctx: ScanContext) -> CheckOutcome:
         await campaign(ctx)
         valid = await outcomes(ctx, "valid")
-        calls = [o for o in valid if o.ok and (o.result or {}).get("structuredContent") is not None]
+        calls = [o for o in valid if o.ok and "structuredContent" in (o.result or {})]
         if not calls:
             return CheckOutcome.na("no successful call returned structuredContent")
         bad: dict[str, list[Verdict]] = {}
