@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from probe.engine.budget import Budget
 from probe.engine.discovery import list_tools, tool_infos
 from probe.wire.jsonrpc import ResultResponse
 from probe.wire.session import Exchange
@@ -14,9 +15,19 @@ class PagedSession:
         self.pages = pages
         self.calls = 0
 
-    async def exchange(self, method: str, params: Any = None, **_: Any) -> Exchange:
+        self.timeouts: list[float | None] = []
+
+    async def exchange(
+        self,
+        method: str,
+        params: Any = None,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - mirrors Session.exchange
+        **_: Any,
+    ) -> Exchange:
         page = self.pages[min(self.calls, len(self.pages) - 1)]
         self.calls += 1
+        self.timeouts.append(timeout)
         return Exchange(ResultResponse(self.calls, page))
 
 
@@ -56,6 +67,23 @@ async def test_the_number_of_tools_is_bounded() -> None:
     listing = await list_tools(PagedSession([page(60, "next")]), max_tools=100)  # type: ignore[arg-type]
     assert len(listing.tools) == 60 and not listing.complete
     assert "100 tools" in (listing.error or "")
+
+
+async def test_listing_is_bounded_by_the_scan_time_budget() -> None:
+    # A slow server must not hold discovery for max_pages x the request timeout.
+    now = [0.0]
+    budget = Budget(10, 25.0, clock=lambda: now[0])
+
+    class SlowSession(PagedSession):
+        async def exchange(self, method: str, params: Any = None, **kw: Any) -> Exchange:
+            now[0] += 10.0  # each page takes 10 s
+            return await super().exchange(method, params, **kw)
+
+    session = SlowSession([page(1, "more")])
+    listing = await list_tools(session, timeout=30.0, budget=budget)  # type: ignore[arg-type]
+    assert not listing.complete and "time budget" in (listing.error or "")
+    assert session.calls == 3  # at 0, 10 and 20 s; at 30 s the 25 s budget is spent
+    assert session.timeouts == [25.0, 15.0, 5.0]  # each request capped by the time left
 
 
 def test_tool_infos_skip_unnamed_tools_and_classify_the_rest() -> None:

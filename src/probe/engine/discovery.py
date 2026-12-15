@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from probe.classify.tools import classify_tool
+from probe.engine.budget import Budget
 from probe.engine.outcomes import ToolInfo
 from probe.wire.jsonrpc import ResultResponse, encode
 from probe.wire.session import Session
@@ -34,15 +35,27 @@ async def list_tools(
     max_bytes: int = MAX_LISTING_BYTES,
     max_tools: int = MAX_LISTED_TOOLS,
     timeout: float | None = None,  # noqa: ASYNC109 - the per-request deadline
+    budget: Budget | None = None,
 ) -> ToolListing:
-    """Read ``tools/list`` page by page until there is no cursor, an error, or a limit is hit."""
+    """Read ``tools/list`` page by page until there is no cursor, an error, or a limit is hit.
+
+    With a ``budget``, each request is also capped by the time it has left, so a slow server
+    cannot hold discovery for ``max_pages`` full request timeouts.
+    """
     pages: list[dict[str, Any]] = []
     tools: list[dict[str, Any]] = []
     cursor: str | None = None
     kept_bytes = 0
     for _ in range(max_pages):
+        page_timeout = timeout
+        if budget is not None:
+            left = budget.remaining_seconds
+            if left <= 0:
+                error = "tools/list: the scan's time budget ran out"
+                return ToolListing(pages, tools, complete=False, error=error)
+            page_timeout = left if timeout is None else min(timeout, left)
         outcome = await session.exchange(
-            "tools/list", {"cursor": cursor} if cursor else None, timeout=timeout
+            "tools/list", {"cursor": cursor} if cursor else None, timeout=page_timeout
         )
         response = outcome.response
         if not isinstance(response, ResultResponse) or not isinstance(response.result, dict):

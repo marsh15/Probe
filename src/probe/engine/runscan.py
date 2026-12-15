@@ -405,7 +405,9 @@ async def _connect(
         probe_timeout=STARTUP_TIMEOUT_S if stdio else ERA_PROBE_TIMEOUT_S,
         request_timeout=request_timeout(cfg.mode, cfg.timeout_scale),
     )
-    listing = await list_tools(session, timeout=request_timeout(cfg.mode, cfg.timeout_scale))
+    listing = await list_tools(
+        session, timeout=request_timeout(cfg.mode, cfg.timeout_scale), budget=budget
+    )
     startup_ms = next(
         (
             max(0.0, record["ts_ms"] - startup_started_ms)
