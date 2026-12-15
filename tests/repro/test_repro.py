@@ -1,6 +1,7 @@
 """Repro bundles, ``probe repro`` and ``--export-script``, end to end on the local refserver."""
 
 import json
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -163,6 +164,31 @@ def test_sandboxed_script_uses_docker_and_http_script_uses_curl() -> None:
         bundle_with(target={"name": "t", "transport": "http", "url": "http://127.0.0.1:9/mcp"})
     )  # fmt: skip
     assert "curl" in http and "Mcp-Method: tools/call" in http and "http://127.0.0.1:9/mcp" in http
+
+
+def test_sandboxed_script_keeps_the_sandbox_policy() -> None:
+    target = {"name": "t", "transport": "stdio", "image": "img:1", "command": ["srv", "--stdio"]}
+    script = export_script(bundle_with(target=target))
+    runner = next(line for line in script.splitlines() if "docker run" in line)
+    words = shlex.split(runner.split("|", 1)[1])
+    for flag in (
+        "--network=none",
+        "--user=10001:10001",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--pids-limit=256",
+        "--memory=1g",
+        "--memory-swap=1g",
+        "--cpus=1",
+        "--init",
+        "--ulimit=nofile=1024:1024",
+        "--tmpfs=/data:rw,size=256m,uid=10001,gid=10001,mode=0755",
+    ):
+        assert flag in words, flag
+    assert "--env=HOME=/home/probe" in words
+    # the scan replaces the image ENTRYPOINT with the command's first word
+    assert words[-3:] == ["--entrypoint=srv", "img:1", "--stdio"]
 
 
 def test_script_is_honest_when_the_finding_has_no_recorded_steps() -> None:
@@ -395,7 +421,7 @@ def test_sandboxed_script_takes_secrets_from_the_users_environment(tmp_path: Pat
     )
     words = call.split()
     assert "-e API_TOKEN" in call  # the name only: docker reads the value from the environment
-    assert "KEY=fake-other-value" in words and "A=b" in words
+    assert "--env=KEY=fake-other-value" in words and "--env=A=b" in words
 
 
 def test_sandboxed_script_stops_when_a_placeholder_secret_is_not_set(tmp_path: Path) -> None:

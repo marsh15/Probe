@@ -1,10 +1,10 @@
 """A standalone shell script that replays a finding's requests without Probe.
 
-stdio targets get ``printf`` lines piped into the server (``docker run -i --rm <image>`` for a
-sandboxed one); HTTP targets get one ``curl`` per request. The script shows what the server
-answers; judging the answer (canary hits, state diffs) still takes ``probe repro``. Everything
-that comes from the target or the scan is shell-quoted, and text placed in comments is cut to
-one line so it cannot start a command.
+stdio targets get ``printf`` lines piped into the server (``docker run -i --rm`` with the
+scan's sandbox limits, for a sandboxed one); HTTP targets get one ``curl`` per request. The
+script shows what the server answers; judging the answer (canary hits, state diffs) still
+takes ``probe repro``. Everything that comes from the target or the scan is shell-quoted, and
+text placed in comments is cut to one line so it cannot start a command.
 """
 
 import json
@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from probe.repro.bundle import ReproBundle
+from probe.sandbox.spec import target_spec
 from probe.wire.headers import standard_headers
 from probe.wire.session import (
     LEGACY_VERSIONS,
@@ -27,6 +28,7 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 _SECRET_PLACEHOLDER = re.compile(r"\{secret:([A-Za-z_][A-Za-z0-9_]*)\}")
 _DOUBLE_QUOTED = re.compile(r'(["\\$`])')
 _CLIENT_INFO = {"name": "probe-repro", "version": "1"}
+_DATA_TMPFS = "rw,size=256m,uid=10001,gid=10001,mode=0755"  # as the scan's data volume
 _STDIO_LINGER_S = 3  # keep stdin open so the server can answer before it sees end of input
 
 
@@ -145,6 +147,35 @@ def _target_env(bundle: ReproBundle) -> dict[str, str]:
     return {**from_profile, **bundle.run.target_env}
 
 
+def _sandbox_flags(spec: Mapping[str, Any]) -> list[str]:
+    """``docker run`` flags for the hardening in a sandbox ``target_spec``.
+
+    Built from the spec itself so the script cannot drift from the scan's policy. The scan's
+    network is internal and its data volume a UID-owned tmpfs, so ``--network=none`` and a
+    ``--tmpfs`` mount stand in for them.
+    """
+    flags = [
+        "--network=none",
+        f"--user={spec['user']}",
+        "--read-only",
+        *(f"--tmpfs={path}:{options}" for path, options in spec["tmpfs"].items()),
+        f"--tmpfs=/data:{_DATA_TMPFS}",
+        *(f"--cap-drop={cap}" for cap in spec["cap_drop"]),
+        *(f"--security-opt={option}" for option in spec["security_opt"]),
+        f"--pids-limit={spec['pids_limit']}",
+        f"--memory={spec['mem_limit']}",
+        f"--memory-swap={spec['memswap_limit']}",
+        f"--cpus={spec['nano_cpus'] / 1_000_000_000:g}",
+        *(f"--ulimit={u['Name']}={u['Soft']}:{u['Hard']}" for u in spec["ulimits"]),
+    ]
+    if spec.get("init"):
+        flags.append("--init")
+    if "runtime" in spec:
+        flags.append(f"--runtime={spec['runtime']}")
+    flags += [f"--env={key}={value}" for key, value in sorted(spec["environment"].items())]
+    return flags
+
+
 def _stdio_runner(bundle: ReproBundle) -> tuple[list[str], str | None]:
     """The comments and the command line that starts the target, or no command if unknown."""
     profile_target = bundle.profile.get("target") or {}
@@ -161,12 +192,21 @@ def _stdio_runner(bundle: ReproBundle) -> tuple[list[str], str | None]:
             else ""
         )
         notes.append(f"# Target image: {_comment(image)}{pin}")
-        words = ["docker", "run", "-i", "--rm"]
-        for key, value in sorted(env.items()):
-            words += ["-e", f"{key}={value}"]
+        try:
+            spec = target_spec("repro", image, command=command, env=env)
+        except ValueError as exc:
+            notes.append(f"# Cannot rebuild the sandbox for this target: {_comment(exc)}")
+            return notes, None
+        notes.append(
+            "# Runs with the scan's sandbox limits and no network (the scan's network had no"
+        )
+        notes.append("# internet access either); fixture services are not started here.")
+        words = ["docker", "run", "-i", "--rm", *_sandbox_flags(spec)]
         for name in bundle.run.secret_env:  # `-e NAME` takes the value from the user's environment
             words += ["-e", name]
-        return notes, " ".join(_sh(word) for word in [*words, image, *(command or [])])
+        if "entrypoint" in spec:
+            words.append(f"--entrypoint={spec['entrypoint'][0]}")
+        return notes, " ".join(_sh(word) for word in [*words, image, *spec.get("command", [])])
     if command:
         assignments = [f"{k}={v}" for k, v in sorted(env.items())]
         return notes, " ".join(_sh(word) for word in ["env", *assignments, *command])

@@ -51,7 +51,9 @@ probe repro report.json --finding 3f9a1c0d5b7e2a64 --export-script repro.sh --no
 
 Writes a POSIX shell script that sends the recorded requests without Probe and prints the
 replies, so a maintainer can see the server's answer. stdio targets are fed with `printf`
-(`docker run -i --rm <image>` for a sandboxed one); HTTP targets get one `curl` per request,
+(for a sandboxed one, `docker run -i --rm` with the scan's limits: no network, UID 10001,
+read-only root, no capabilities, and the same memory, CPU and process caps); HTTP targets get
+one `curl` per request,
 with the session handshake for legacy servers. Modern requests include the `_meta` the
 2026-07-28 protocol requires. The script header names the check, the case and what Probe
 expected.
