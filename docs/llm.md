@@ -32,6 +32,9 @@ descriptions or error messages you may not share.
 - Model `claude-haiku-4-5-20251001`, temperature 0, one forced tool call (`submit_arguments`).
 - Answers are cached by `sha256(model | prompt)` in `~/.cache/probe/llm` (or `--llm-cache`), so
   a rerun gives identical answers and costs nothing; the report counts cache hits.
-- Before each call Probe estimates the worst-case cost and refuses it if it would pass
-  `--llm-budget-usd` (default 2.0). Cases not run are reported as not run.
+- Before each call Probe estimates its cost and refuses it if it would pass
+  `--llm-budget-usd` (default 2.0); the real cost is charged when the answer arrives. The
+  estimate counts characters, not tokens, so treat the budget as approximate rather than a
+  hard cap: a run can pass it by about the cost of one call. Cases not run are reported as
+  not run.
 - If the API fails for a case, that case is left out, not counted as a failure to recover.
