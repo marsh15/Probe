@@ -124,7 +124,8 @@ def tool_replies(ctx: ScanContext) -> list[ToolReply]:
     records = [r for r in ctx.trace_records() if "instance" not in r]
     for record in sorted(records, key=lambda r: r["seq"]):
         view = message_view(record)
-        if view is None or "id" not in view:
+        # a server can send any JSON as an id; only valid (hashable) ids can be paired
+        if view is None or "id" not in view or type(view["id"]) not in (str, int, type(None)):
             continue
         if record.get("dir") == "c2s" and view.get("method") == "tools/call":
             sent[view["id"]] = view.get("params") or {}

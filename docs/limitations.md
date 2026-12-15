@@ -28,3 +28,8 @@
   returns the `-32602` protocol error the specification describes. A server that answers with an
   `isError` tool result instead passes Probe's native checks. The official conformance suite
   can expose the difference indirectly.
+- **Path escapes through writing tools.** `safety.path_contained` tests a tool that writes,
+  deletes or runs commands only for writes outside its root. A writing tool that can also be
+  made to read and return an outside file (for example an edit tool that echoes the file) is
+  not tested for that read, because sending it read payloads would write into the sentinel
+  files the check relies on.

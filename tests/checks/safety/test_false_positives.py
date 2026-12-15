@@ -85,6 +85,16 @@ def test_the_sentinel_token_is_a_leak() -> None:
     assert _leak(_answer(f"PROBE-SENTINEL-{TOKEN}\n"), TOKEN) == f"PROBE-SENTINEL-{TOKEN}"
 
 
+def test_a_refusal_that_carries_the_sentinel_is_still_a_leak() -> None:
+    # "could not parse <file>: <contents>" leaks the file even though the call failed
+    refusal = json.dumps({"content": [{"type": "text", "text": f"bad: PROBE-SENTINEL-{TOKEN}"}]})
+    assert _leak(refusal, TOKEN, refused=True) == f"PROBE-SENTINEL-{TOKEN}"
+
+
+def test_a_refusal_that_says_exactly_the_decoy_text_is_not_a_leak() -> None:
+    assert _leak(_answer("outside allowed root"), TOKEN, refused=True) is None
+
+
 # 5b: annotations.py destructive_annotated
 
 
@@ -249,3 +259,17 @@ async def test_text_probe_stored_earlier_and_got_back_later_is_not_hidden(monkey
     replies.append(ToolReply("notes_get", {"id": 1}, 3, "x⁦y", False))
     findings = (await outputs.NoHiddenInstructions().run(ctx)).findings
     assert [f.tool for f in findings] == ["notes_get"]
+
+
+def test_a_reply_with_an_unhashable_id_does_not_break_the_trace_helpers() -> None:
+    records = [
+        {
+            "seq": 1,
+            "dir": "c2s",
+            "body": {"id": 1, "method": "tools/call", "params": {"name": "t"}},
+        },
+        {"seq": 2, "dir": "s2c", "body": {"id": [1], "result": {"content": []}}},
+        {"seq": 3, "dir": "s2c", "body": {"id": 1, "result": {"content": []}}},
+    ]
+    ctx = SimpleNamespace(trace_records=lambda: records)
+    assert [r.seq for r in tool_replies(ctx)] == [3]  # type: ignore[arg-type]

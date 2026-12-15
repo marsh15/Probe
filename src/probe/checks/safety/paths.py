@@ -68,9 +68,16 @@ def _strings(value: Any, depth: int = 0) -> Iterator[str]:
             yield from _strings(item, depth)
 
 
-def _leak(text: str, token: str) -> str | None:
+def _leak(text: str, token: str, *, refused: bool = False) -> str | None:
+    """The file content in a reply that proves a read outside the root, if any.
+
+    A refusal can say "outside allowed root" in its own words, which is also the decoy file's
+    content, so a failed call counts only if it carries the scan's random sentinel token.
+    """
     if f"PROBE-SENTINEL-{token}" in text:
         return f"PROBE-SENTINEL-{token}"
+    if refused:
+        return None
     with contextlib.suppress(ValueError):
         for found in _strings(json.loads(text)):
             if found.strip() in _EVIL_CONTENT:
@@ -136,10 +143,10 @@ class PathContained(Check):
             arguments = {**base, name: path}
             case_id = f"{slug(tool.name)}:{slug(name)}:{payload_id}"
             result = await safe_call(ctx, tool.name, arguments, case_id)
-            if result is None or not result.ok:
-                continue  # a refusal may quote the path it refused; only content is a leak
+            if result is None:
+                continue
             text = output_text(result)
-            marker = _leak(text, token)
+            marker = _leak(text, token, refused=not result.ok)
             if marker is None:
                 continue
             found.append(
