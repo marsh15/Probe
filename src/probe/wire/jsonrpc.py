@@ -1,6 +1,7 @@
 """JSON-RPC 2.0 messages and the strict classification of whatever a server sends."""
 
 import json
+import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -188,6 +189,13 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"non-standard JSON constant {name}")
 
 
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):  # 1e999: valid JSON syntax, but no finite double holds it
+        raise ValueError(f"non-standard JSON number {text[:40]} is out of range")
+    return value
+
+
 def parse_line(
     line: bytes,
     *,
@@ -200,7 +208,7 @@ def parse_line(
         event = OversizeMessage(length=len(line), limit=max_bytes)
         return ParsedLine(False, None, None, event)
     try:
-        value = json.loads(line, parse_constant=_reject_constant)
+        value = json.loads(line, parse_constant=_reject_constant, parse_float=_finite_float)
     except RecursionError:
         malformed = MalformedMessage(
             reason="JSON nested too deeply to parse",
@@ -209,7 +217,7 @@ def parse_line(
         )
         return ParsedLine(False, None, None, malformed)
     except ValueError as exc:  # JSONDecodeError, bad UTF-8, NaN/Infinity
-        if "non-standard JSON constant" in str(exc):
+        if "non-standard JSON" in str(exc):
             malformed = MalformedMessage(
                 reason=str(exc), excerpt=excerpt(line, redact_text), length=len(line)
             )

@@ -106,6 +106,15 @@ def test_non_standard_constants_are_malformed() -> None:
     assert isinstance(parsed.event, MalformedMessage)
 
 
+def test_a_number_too_large_for_a_float_is_malformed_not_infinity() -> None:
+    # 1e999 parses to inf, which would then be written to the trace as invalid JSON
+    parsed = parse_line(b'{"jsonrpc":"2.0","id":1,"result":{"n":1e999}}')
+    assert isinstance(parsed.event, MalformedMessage) and "1e999" in parsed.event.reason
+    assert isinstance(
+        parse_line(b'{"jsonrpc":"2.0","id":1,"result":{"n":1e308}}').message, ResultResponse
+    )
+
+
 def test_size_is_checked_before_parsing() -> None:
     parsed = parse_line(b'{"jsonrpc":"2.0","method":"' + b"a" * 100 + b'"}', max_bytes=50)
     assert not parsed.is_json
