@@ -195,6 +195,19 @@ def test_diff_preserves_findings_when_the_head_check_did_not_pass(status: str | 
     assert "### Unverified findings" in render_diff_md(result)
 
 
+def test_a_finding_on_a_tool_the_head_no_longer_has_is_unverified_not_fixed() -> None:
+    base = load("buggy")
+    tools = {f.tool for f in base.findings if f.tool}
+    gone = sorted(tools)[0]
+
+    def drop(data: dict[str, Any]) -> None:
+        data["tools"] = [t for t in data["tools"] if t["name"] != gone]
+
+    result = diff_reports(base, edit("clean", drop))
+    assert all(row["tool"] != gone for row in result["fixed"])
+    assert any(row["tool"] == gone for row in result["unverified"])
+
+
 def test_diff_of_a_report_with_itself_is_empty() -> None:
     diff = diff_reports(load("buggy"), load("buggy"))
     assert diff["new"] == diff["fixed"] == [] and diff["score"]["overall"]["delta"] == 0

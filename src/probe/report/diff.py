@@ -42,6 +42,12 @@ def diff_reports(base: ScanReport, head: ScanReport) -> dict[str, Any]:
         for row in head.results
         if head.scan.status == "completed" and row.status is Status.PASS
     }
+    head_tools = {tool.name for tool in head.tools}
+
+    def verified_fixed(finding: Finding) -> bool:
+        # A passing check proves nothing about a tool the head scan no longer has.
+        return finding.check_id in passed and (finding.tool is None or finding.tool in head_tools)
+
     families = {
         family.value: _change(
             base.score.families[family].score if family in base.score.families else None,
@@ -59,8 +65,8 @@ def diff_reports(base: ScanReport, head: ScanReport) -> dict[str, Any]:
             "families": families,
         },
         "new": [_summary(f) for f in new],
-        "fixed": [_summary(f) for f in missing if f.check_id in passed],
-        "unverified": [_summary(f) for f in missing if f.check_id not in passed],
+        "fixed": [_summary(f) for f in missing if verified_fixed(f)],
+        "unverified": [_summary(f) for f in missing if not verified_fixed(f)],
         "unchanged": len(base_keys & head_keys),
     }
 
