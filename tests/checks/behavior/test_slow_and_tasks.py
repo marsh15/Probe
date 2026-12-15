@@ -22,6 +22,7 @@ from probe.engine.outcomes import Status
 from probe.wire.tasks import wait_for_terminal
 from tests.checks.protocol.harness import stdio_scan, with_listing
 from tests.conftest import refserver_env
+from tests.engine.fakes import make_context
 
 CHECKS = [
     CancellationHonored,
@@ -89,3 +90,16 @@ async def test_task_lifecycle_scales_the_polling_cap(
     assert result.status is Status.PASS, describe({result.check_id: result})
     assert wait.await_args_list[0].kwargs["deadline_s"] == 60.0
     assert wait.await_args_list[1].kwargs["deadline_s"] == 10.0
+
+
+async def test_a_task_result_without_a_task_id_is_reported_not_skipped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # _find_task_call records the failure and returns None; run() must keep that finding
+    async def no_task_id(self: TasksLifecycle, ctx: Any, run: Any) -> None:
+        run.fail("created", "A task result has no taskId", "resultType is task, no taskId")
+
+    monkeypatch.setattr(TasksLifecycle, "_find_task_call", no_task_id)
+    ctx, _ = await make_context()
+    outcome = await TasksLifecycle().run(ctx)
+    assert [f.title for f in outcome.findings] == ["A task result has no taskId"]

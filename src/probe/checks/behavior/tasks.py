@@ -100,6 +100,8 @@ class TasksLifecycle(Check):
         try:
             found = await self._find_task_call(ctx, run)
             if found is None:
+                if run.findings:  # a task result was malformed beyond use: report it
+                    return CheckOutcome(run.findings)
                 return CheckOutcome.na("no tool returned a task when the extension was declared")
             tool, params, task = found
             await self._lifecycle(ctx, run, tool, params, task)
