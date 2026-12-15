@@ -100,6 +100,12 @@ passed.
 
 [Hosted run and aggregate artifact](https://github.com/marsh15/Probe/actions/runs/49109924955)
 
+A December 14 run on `56ec7a2` matched this result after one shard was re-run. In its first
+attempt, a target container restarted during a phase reset answered nothing for 30 s. Probe
+restarted it and `behavior.survives_campaign` reported the restart as an unexpected failure
+for b56, whose own check passed. The re-run of that shard passed, and no other scan across
+three full runs showed the stall. [Run](https://github.com/marsh15/Probe/actions/runs/49309399411)
+
 ### Earlier runs
 
 The December 10, 2026 hosted run tested `56dee2d` in deep mode across the
