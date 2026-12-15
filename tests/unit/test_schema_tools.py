@@ -86,6 +86,15 @@ def test_refs_to_embedded_ids_and_standard_metaschemas_resolve_offline() -> None
     assert ref_problems(schema) == []
 
 
+@pytest.mark.parametrize("root_id", [None, "https://example.com/root"])
+def test_a_ref_inside_a_nested_resource_resolves_against_that_resource(root_id: str | None) -> None:
+    child = {"$id": "child", "$defs": {"thing": {"type": "string"}}, "$ref": "#/$defs/thing"}
+    schema: dict = {"properties": {"c": child}, **({"$id": root_id} if root_id else {})}
+    assert ref_problems(schema) == []
+    child["$ref"] = "#/$defs/missing"
+    assert ref_problems(schema) == [("#/$defs/missing", "unresolvable")]
+
+
 def test_a_relative_ref_without_a_base_is_unresolvable() -> None:
     assert ref_problems({"properties": {"a": {"$ref": "other.json"}}}) == [
         ("other.json", "unresolvable")

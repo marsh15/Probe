@@ -66,8 +66,7 @@ def ref_problems(schema: Any) -> list[tuple[str, str]]:
     """
     if not isinstance(schema, Mapping):
         return []
-    refs = find_refs(schema)
-    if not refs:
+    if not find_refs(schema):
         return []
     declared = schema.get("$id")
     base = declared if isinstance(declared, str) and urlsplit(declared).scheme else _ROOT_URI
@@ -79,12 +78,39 @@ def ref_problems(schema: Any) -> list[tuple[str, str]]:
     except Exception:  # an exotic or hostile schema: report nothing rather than crash
         return []
     problems: list[tuple[str, str]] = []
-    for ref in dict.fromkeys(refs):  # unique, in order
+    for ref, scope in dict.fromkeys(_scoped_refs(schema, base)):  # unique, in order
+        # A ref inside a subschema with its own $id is relative to that resource, not the root.
+        target = ref if scope == base else urljoin(scope, ref)
         try:
-            resolver.lookup(ref)
+            resolver.lookup(target)
         except Unresolvable:
-            target = urlsplit(urljoin(base, ref)).scheme
-            problems.append((ref, "remote" if target in _REMOTE_SCHEMES else "unresolvable"))
+            # A fragment-only ref never leaves the schema, whatever its base URI's scheme.
+            scheme = "" if ref.startswith("#") else urlsplit(urljoin(scope, ref)).scheme
+            problems.append((ref, "remote" if scheme in _REMOTE_SCHEMES else "unresolvable"))
         except Exception:
             problems.append((ref, "unresolvable"))
     return problems
+
+
+def _scoped_refs(schema: Any, base: str) -> list[tuple[str, str]]:
+    """(``$ref``, base URI of the resource it sits in) for each ref, as :func:`find_refs`."""
+    refs: list[tuple[str, str]] = []
+    stack: list[tuple[Any, str]] = [(schema, base)]
+    seen = 0
+    while stack and seen < _MAX_NODES:
+        node, scope = stack.pop()
+        seen += 1
+        if isinstance(node, Mapping):
+            declared = node.get("$id")
+            if node is not schema and isinstance(declared, str) and declared:
+                scope = urljoin(scope, declared)
+            for key, value in node.items():
+                if key in _DATA_KEYWORDS:
+                    continue
+                if key == "$ref" and isinstance(value, str):
+                    refs.append((value, scope))
+                else:
+                    stack.append((value, scope))
+        elif isinstance(node, list):
+            stack.extend((item, scope) for item in node)
+    return refs
