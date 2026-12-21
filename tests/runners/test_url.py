@@ -34,6 +34,7 @@ async def server() -> AsyncIterator[tuple[str, ServerState]]:
         "192.168.1.1",
         "169.254.169.254",
         "fe80::1",
+        "[fe80::1%25eth0]",
         "fd00::1",
     ],
 )
@@ -44,6 +45,15 @@ async def test_local_and_private_addresses_are_recognized(host: str) -> None:
 @pytest.mark.parametrize("host", ["8.8.8.8", "93.184.216.34", "2606:4700::1111", "1.1.1.1"])
 async def test_public_addresses_are_not_local(host: str) -> None:
     assert await is_local_or_private(host) is False
+
+
+async def test_invalid_scope_requires_permission(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def unexpected_lookup(*args: object, **kwargs: object) -> None:
+        pytest.fail("invalid scoped addresses must fail closed before DNS resolution")
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", unexpected_lookup)
+    assert not await is_local_or_private("127.0.0.1%eth0")
+    assert not await is_local_or_private("fe80::1%")
 
 
 async def test_an_unresolvable_name_is_not_provably_local() -> None:

@@ -104,6 +104,10 @@ def _write_outputs(
 def run(
     ctx: typer.Context,
     url: Annotated[str | None, typer.Option(help="Scan a running server at this URL.")] = None,
+    fixture_root: Annotated[
+        Path | None,
+        typer.Option("--fixture-root", help="Restrict host fixture inputs to this directory."),
+    ] = None,
     profile: Annotated[Path | None, typer.Option(help="Profile file (YAML).")] = None,
     mode: Annotated[str, typer.Option(help="quick, standard or deep.")] = "standard",
     seed: Annotated[int, typer.Option(help="Seed for every random choice.")] = 0,
@@ -199,6 +203,7 @@ def run(
         command=command,
         url=url,
         profile=loaded,
+        fixture_root=fixture_root or (profile.absolute().parent if profile else None),
         mode=mode,
         seed=seed,
         era=era,  # type: ignore[arg-type]

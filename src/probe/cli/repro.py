@@ -35,6 +35,23 @@ def repro(
     target_env: Annotated[
         list[str] | None, typer.Option(help="KEY=VALUE overriding the target's environment.")
     ] = None,
+    fixture_root: Annotated[
+        Path | None,
+        typer.Option("--fixture-root", help="Restrict host fixture inputs to this directory."),
+    ] = None,
+    trust_bundle: Annotated[
+        bool, typer.Option("--trust-bundle", help="Authorize execution of this reviewed bundle.")
+    ] = False,
+    i_have_permission: Annotated[
+        bool, typer.Option("--i-have-permission", help="Renew recorded remote permission.")
+    ] = False,
+    allow_side_effects: Annotated[
+        bool, typer.Option("--allow-side-effects", help="Renew recorded side-effect permission.")
+    ] = False,
+    secret_env: Annotated[
+        list[str] | None,
+        typer.Option("--secret-env", help="Approve a recorded host variable by name."),
+    ] = None,
     verbose: Annotated[int, typer.Option("--verbose", "-v", count=True)] = 0,
 ) -> None:
     """Run the finding's check again on a fresh target: REPRODUCED or NOT REPRODUCED.
@@ -46,6 +63,12 @@ def repro(
         bundle = load_bundle(report, finding)
     except BundleError as exc:
         raise _fail(str(exc), EXIT_USAGE) from exc
+    if not no_run and not trust_bundle:
+        raise _fail(
+            "Replay may execute commands or contact a server. Review the bundle and explicitly "
+            "authorize it with --trust-bundle. No target was started.",
+            EXIT_USAGE,
+        )
     if export is not None:
         try:
             export.write_text(export_script(bundle), encoding="utf-8")
@@ -57,7 +80,19 @@ def repro(
         raise typer.Exit(EXIT_REPRODUCED)
     try:
         outcome = asyncio.run(
-            replay(bundle, target_env=_parse_env(target_env or []), image=image, environ=os.environ)
+            replay(
+                bundle,
+                target_env=_parse_env(target_env or []),
+                image=image,
+                fixture_root=fixture_root,
+                environ={
+                    name: os.environ[name]
+                    for name in secret_env or []
+                    if name in bundle.run.secret_env and name in os.environ
+                },
+                i_have_permission=i_have_permission,
+                allow_side_effects=allow_side_effects,
+            )
         )
     except UsageError as exc:
         raise _fail(str(exc)) from exc

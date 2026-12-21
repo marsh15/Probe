@@ -28,8 +28,10 @@ filesystem access policy.
 
 SQLite and git destinations accept relative paths or absolute paths below
 `/data`. SQLite seeds execute in a bounded in-memory database with an authorizer
-blocking attached databases, pragmas, extension loading and virtual tables;
-only the resulting database is written into the temporary seed tree. Git bundles
+blocking attached databases, pragmas, extension loading and virtual tables.
+The main and temporary databases each have a 64 MiB page limit. This limits
+database size. Total process memory can be higher. Only the resulting database
+is written into the temporary seed tree. Git bundles
 are captured regular local files and cloned with user/system configuration,
 hooks and templates disabled; no network transport or submodule recursion is
 used. With no SQL or bundle, an empty database or repository is created. Unsafe

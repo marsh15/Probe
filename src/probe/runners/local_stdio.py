@@ -18,6 +18,9 @@ from probe.wire.transport_stdio import StdioTransport
 
 # Servers should not behave differently on the machine that happens to run the scan.
 DEFAULT_ENV = {"TZ": "UTC", "LANG": "C.UTF-8"}
+# Kept when the host environment is withheld: they locate programs and temporary
+# space (and, on Windows, the system), and carry no credentials.
+LOCATOR_ENV = ("PATH", "HOME", "TMPDIR", "SYSTEMROOT", "PATHEXT", "COMSPEC", "TEMP", "TMP")
 
 
 class LocalStdioRunner:
@@ -36,7 +39,10 @@ class LocalStdioRunner:
         if not argv:
             raise ValueError("a command is required")
         self._argv = list(argv)
-        self._env = dict(os.environ) if inherit_env else {}
+        if inherit_env:
+            self._env = dict(os.environ)
+        else:
+            self._env = {k: os.environ[k] for k in LOCATOR_ENV if k in os.environ}
         self._env.update(DEFAULT_ENV)  # uniform locale and zone, unless the caller says otherwise
         self._env.update(env or {})
         self._cwd = cwd

@@ -253,3 +253,41 @@ def test_empty_resolved_secret_is_a_profile_error():
     )
     with pytest.raises(ProfileError, match=r"auth.identities.0.token"):
         resolve_profile(profile, token="test", environ={"EMPTY": ""})
+
+
+@pytest.mark.parametrize(
+    "section,key,extra",
+    [
+        ("fs", "seed_dir", {}),
+        ("http", "routes", {}),
+        ("sqlite", "seed_sql", {"path": "/data/app.db"}),
+        ("git", "seed_bundle", {"path": "/data/repo"}),
+    ],
+)
+def test_host_fixture_confinement(
+    tmp_path: Path, section: str, key: str, extra: dict[str, str]
+) -> None:
+    from probe.engine.runscan import RunConfig, UsageError, _resolve
+
+    root = tmp_path / "inputs"
+    root.mkdir()
+    outside = tmp_path / "inputs-other"
+    outside.mkdir()
+    (root / "alias").symlink_to(outside, target_is_directory=True)
+    inside = root / "source"
+    inside.mkdir()
+
+    def config(value: str, base: Path | None) -> RunConfig:
+        profile = Profile.model_validate({"fixtures": {section: {key: value, **extra}}})
+        return RunConfig(out_dir=tmp_path, profile=profile, image="example", fixture_root=base)
+
+    for value in ("../inputs-other", str(outside), "alias", "", "missing"):
+        with pytest.raises(UsageError, match="fixture"):
+            _resolve(config(value, root))
+    with pytest.raises(UsageError, match="--fixture-root"):
+        _resolve(config(str(inside), None))
+    for value in ("source", str(inside)):
+        cfg = config(value, root)
+        resolved, _ = _resolve(cfg)
+        assert resolved.profile.fixtures.model_dump()[section][key] == str(inside.resolve())
+        assert cfg.profile.fixtures.model_dump()[section][key] == value

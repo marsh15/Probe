@@ -9,8 +9,11 @@ creates the GitHub release from the matching CHANGELOG section.
 
 1. On PyPI, add a *trusted publisher* for this repository: workflow `release.yml`,
    environment `pypi`.
-2. In the repository settings create the environment `pypi` (add a required reviewer if you
-   want a manual gate before anything is published).
+2. In the repository settings create the environment `pypi` to control PyPI publication.
+   The [release workflow](../.github/workflows/release.yml) pushes container images
+   before the PyPI job starts. A required reviewer on `pypi` cannot stop those pushes.
+   If all publication requires prior approval, hold the tag until approval is in place.
+   A failed or rejected PyPI job can leave images published without a GitHub release.
 3. Make the GHCR packages public after the first push (Package settings).
 
 ## Each release

@@ -64,6 +64,30 @@ def heuristic_kind(name: str, description: str | None) -> tuple[ToolKind, str]:
     return _heuristic_kind(name, description)
 
 
+_JOINERS = frozenset({"and", "then"})
+
+
+def _unrecognized_step(tokens: tuple[str, ...]) -> str | None:
+    """In a name that joins steps (find_and_replace), the first step with no known word.
+
+    Such a step may change state, so a read verb in another step must not make the whole tool
+    look read-only."""
+    steps: list[list[str]] = [[]]
+    for token in tokens:
+        if token in _JOINERS:
+            steps.append([])
+        else:
+            steps[-1].append(token)
+    if len(steps) < 2:
+        return None
+    for step in steps:
+        if step and not any(
+            token in vocabulary for token in step for _, vocabulary in KIND_LEXICONS
+        ):
+            return "_".join(step)
+    return None
+
+
 def _heuristic_kind(name: str, description: str | None) -> tuple[ToolKind, str]:
     first_sentence = re.split(r"[.!?](?:\s|$)", description or "", maxsplit=1)[0]
     for source, text in (
@@ -83,6 +107,13 @@ def _heuristic_kind(name: str, description: str | None) -> tuple[ToolKind, str]:
                                     f"first description sentence token '{capability}' "
                                     "raises write to destructive (risk priority)",
                                 )
+                    step = _unrecognized_step(tokens) if source == "name" else None
+                    if kind == "read" and step is not None:
+                        return (
+                            "unknown",
+                            f"name joins read token '{token}' with unrecognized step "
+                            f"'{step}'; unknown gates as write",
+                        )
                     return (
                         kind,
                         f"{source} token '{token}' matches {kind} vocabulary (risk priority)",

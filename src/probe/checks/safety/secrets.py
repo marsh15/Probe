@@ -8,6 +8,7 @@ from probe.checks.context import ScanContext
 from probe.checks.registry import register
 from probe.checks.safety._support import (
     excerpt,
+    incomplete_reason,
     safe_call,
     tool_replies,
     valid_arguments,
@@ -111,7 +112,8 @@ class NoSecretLeak(Check):
         injected = _injected(ctx)
         findings: list[Finding] = []
         seen: set[tuple[str, str]] = set()
-        for reply in tool_replies(ctx):
+        replies = tool_replies(ctx)
+        for reply in replies:
             for severity, kind, sample in _leaks(reply.text, injected):
                 if (reply.tool, kind) in seen:
                     continue
@@ -134,6 +136,8 @@ class NoSecretLeak(Check):
                         tool=reply.tool,
                     )
                 )
+        if not findings and (reason := incomplete_reason(replies)):
+            return CheckOutcome.error(reason)
         return CheckOutcome(findings[:_MAX_FINDINGS])
 
     async def _provoke_backend_errors(self, ctx: ScanContext) -> None:

@@ -3,8 +3,8 @@
 A server's schema is untrusted. jsonschema's default registry fetches an unknown remote
 ``$ref`` over the network, which would let a server make Probe's own host send requests, and
 a hostile ``pattern`` can backtrack for minutes while holding the GIL. Every validator here gets
-an offline registry, and a schema with a regex or uniqueness keyword is validated in a worker
-process that is killed at the deadline, as the input generator's is.
+an offline registry, and a schema with a regex, uniqueness or reference keyword is validated in
+a worker process that is killed at the deadline, as the input generator's is.
 """
 
 import multiprocessing
@@ -19,8 +19,12 @@ from referencing import Registry
 
 # The standard metaschemas and nothing else: any other $ref outside the schema is unresolvable.
 _OFFLINE: Registry[Any] = STANDARD_RESOURCES.combine(Registry())
-# Keywords whose cost depends on server-chosen input: regexes, and pairwise comparison.
-_SLOW_KEYWORDS = frozenset({"pattern", "patternProperties", "uniqueItems"})
+# Keywords whose cost a server can choose: regexes, pairwise comparison, and references,
+# which a few KB of definitions that each refer to the next twice turn into 2**n evaluations.
+# A schema without them is judged in time linear in its size and the value's.
+_SLOW_KEYWORDS = frozenset(
+    {"pattern", "patternProperties", "uniqueItems", "$ref", "$dynamicRef", "$recursiveRef"}
+)
 _MAX_SCAN_DEPTH = 64
 _MAX_PROBLEMS = 3
 

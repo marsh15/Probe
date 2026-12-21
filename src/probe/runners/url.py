@@ -28,7 +28,7 @@ class PermissionRequired(Exception):
 
 
 def _non_global(address: str) -> bool:
-    ip = ipaddress.ip_address(address.split("%", 1)[0])
+    ip = ipaddress.ip_address(address)
     private = (
         ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16") if ip.version == 4 else ("fc00::/7",)
     )
@@ -47,7 +47,8 @@ async def is_local_or_private(host: str) -> bool:
     try:
         return _non_global(host)
     except ValueError:
-        pass  # a name, not an address literal
+        if "%" in host:  # Only a valid scoped IPv6 literal may contain a zone ID.
+            return False
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except OSError:

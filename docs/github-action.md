@@ -1,7 +1,9 @@
 # GitHub Action
 
 The composite action lives in [integrations/github-action](../integrations/github-action/README.md).
-Use the repository path and an immutable release tag once that tag is published.
+Use the repository path and a version tag once published.
+A version tag alone does not guarantee immutability. For a fixed Action revision,
+use a reviewed full commit SHA. The installed Python package has its own version.
 
 ```yaml
 permissions:
@@ -25,7 +27,8 @@ Each invocation writes to a fresh directory under the runner's temporary directo
 `report-dir` output to read the current invocation's files from another step in the same job.
 By default, the detailed scan output and `console.log` stay on the runner. Set
 `publish-evidence: 'true'` only when repository access is appropriate for **all** the evidence,
-including private findings and traces. This enables artifact uploads, job summaries, SARIF
+including private findings, traces and reproduction bundles.
+Treat downloaded bundles as [executable input](repro.md). This enables artifact uploads, job summaries, SARIF
 when enabled, and base-report caching when configured. SARIF also needs `security-events: write`.
 
 ## Validation

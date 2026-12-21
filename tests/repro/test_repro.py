@@ -77,7 +77,9 @@ def test_repro_reports_reproduced_when_the_bug_is_still_there(
     tmp_path: Path, stdio_command: Any
 ) -> None:
     fid = first_finding(scan(tmp_path, stdio_command))["finding_id"]
-    result = runner.invoke(app, ["repro", str(tmp_path / "out" / "report.json"), "--finding", fid])
+    result = runner.invoke(
+        app, ["repro", str(tmp_path / "out" / "report.json"), "--finding", fid, "--trust-bundle"]
+    )
     assert result.exit_code == 0, result.output
     assert "REPRODUCED" in result.output and "NOT REPRODUCED" not in result.output
 
@@ -90,7 +92,7 @@ def test_repro_reports_not_reproduced_against_a_fixed_target(
         app,
         [
             "repro", str(tmp_path / "out" / "report.json"), "--finding", fid,
-            "--target-env", "PROBE_REF_BUGS=",
+            "--trust-bundle", "--target-env", "PROBE_REF_BUGS=",
         ],
     )  # fmt: skip
     assert result.exit_code == 1, result.output
@@ -477,3 +479,30 @@ def test_a_tampered_raw_step_keeps_a_header_it_deliberately_left_out() -> None:
     step = {"kind": "raw_http", "method": "POST", "headers": headers, "body": "{}"}
     script = export_script(bundle_with(target=HTTP_TARGET, run=legacy, steps=[step]))
     assert "MCP-Protocol-Version: 2025-06-18" not in script.splitlines()[-1]
+
+
+def test_repro_requires_operator_trust(monkeypatch, tmp_path):
+    from importlib import import_module
+
+    module = import_module("probe.cli.repro")
+    monkeypatch.setattr(module, "load_bundle", lambda *args: bundle_with())
+    monkeypatch.setattr(module, "replay", lambda *a, **kw: pytest.fail("unexpected execution"))
+    result = runner.invoke(app, ["repro", str(tmp_path / "report.json"), "--finding", "f" * 16])
+    assert result.exit_code == 2
+    assert "--trust-bundle" in result.output
+
+
+def test_bundle_permissions_need_operator_approval(tmp_path):
+    from probe.repro.replay import config_for
+
+    bundle = bundle_with()
+    bundle.target.i_have_permission = True
+    bundle.target.sandbox = False
+    bundle.run.allow_side_effects = True
+    bundle.run.secret_env = ["APP_TOKEN"]
+    cfg = config_for(bundle, tmp_path)
+    assert not cfg.allow_side_effects and not cfg.i_have_permission
+    assert not cfg.inherit_target_env and cfg.sandbox is None
+    assert cfg.environ == {} and cfg.target_env == {}
+    approved = config_for(bundle, tmp_path, environ={"APP_TOKEN": "dummy", "OTHER": "unused"})
+    assert approved.environ == approved.target_env == {"APP_TOKEN": "dummy"}

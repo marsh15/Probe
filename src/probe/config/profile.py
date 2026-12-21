@@ -102,6 +102,32 @@ class FixturesSection(_Strict):
     sqlite: SqliteFixture | None = None
     git: GitFixture | None = None
 
+    def confine_sources(self, root: Path | None) -> None:
+        """Resolve host inputs on the per-run profile copy, never container destinations."""
+
+        def source(value: str) -> str:
+            if root is None:
+                raise ProfileError("host fixture inputs require --fixture-root")
+            if not value.strip():
+                raise ProfileError("fixture input path cannot be empty")
+            try:
+                base = root.resolve(strict=True)
+                candidate = (base / value).resolve(strict=True)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise ProfileError("cannot resolve fixture input or --fixture-root") from exc
+            if not base.is_dir() or not candidate.is_relative_to(base):
+                raise ProfileError("fixture input is outside --fixture-root")
+            return str(candidate)
+
+        if self.fs is not None:
+            self.fs.seed_dir = source(self.fs.seed_dir)
+        if self.http is not None and self.http.routes is not None:
+            self.http.routes = source(self.http.routes)
+        if self.sqlite is not None and self.sqlite.seed_sql is not None:
+            self.sqlite.seed_sql = source(self.sqlite.seed_sql)
+        if self.git is not None and self.git.seed_bundle is not None:
+            self.git.seed_bundle = source(self.git.seed_bundle)
+
 
 class ToolOverride(_Strict):
     kind: Literal["read", "write", "destructive", "exec", "unknown"] | None = None

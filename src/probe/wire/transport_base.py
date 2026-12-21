@@ -217,9 +217,16 @@ class Transport(ABC):
         if len(self._events) < MAX_EVENTS and self._event_bytes + size <= MAX_EVENT_BYTES:
             self._events.append(event)
             self._event_bytes += size
-        else:
-            self.events_dropped += 1
-        self._record("event", fields)
+            self._record("event", fields)
+            return
+        self.events_dropped += 1
+        if self.events_dropped == 1:
+            # One note, not a trace line per dropped event: a target that floods stdout with
+            # noise must not grow the trace (and the work that re-reads it) without bound.
+            self._record(
+                "event",
+                {"kind": "events_dropped", "max_events": MAX_EVENTS, "max_bytes": MAX_EVENT_BYTES},
+            )
 
     def _receive(self, parsed: ParsedLine, http: HttpMeta | None = None) -> None:
         if parsed.is_json:

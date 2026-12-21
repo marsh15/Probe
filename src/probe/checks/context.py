@@ -308,6 +308,10 @@ class ScanContext:
         """The scan's recorded wire messages so far (empty without a recorder)."""
         return self.trace.records() if self.trace is not None else []
 
+    def held_body(self, seq: int) -> Any:
+        """The whole redacted body of a server reply the trace cut or left out, if still held."""
+        return self.trace.held_body(seq) if self.trace is not None else None
+
     # --- baselines (the main false-positive guard) -------------------------------------
 
     def baseline(self, tool: str) -> CallResult | None:

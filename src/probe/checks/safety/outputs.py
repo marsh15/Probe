@@ -9,7 +9,7 @@ from typing import Any
 from probe.checks.base import Applicability, Check, CheckOutcome
 from probe.checks.context import ScanContext
 from probe.checks.registry import register
-from probe.checks.safety._support import ToolReply, excerpt, tool_replies
+from probe.checks.safety._support import ToolReply, excerpt, incomplete_reason, tool_replies
 from probe.checks.support import ALL_MODES, make_finding, request_step, slug
 from probe.engine.outcomes import (
     CheckMeta,
@@ -24,9 +24,11 @@ from probe.engine.outcomes import (
 _MAX_FINDINGS = 10
 
 _PYTHON = re.compile(r"Traceback \(most recent call last\)")
-_NODE = re.compile(r"^\s+at .+\(.+:\d+:\d+\)", re.MULTILINE)
+# Frame patterns stay inside one line ([ \t], not \s) and never let two unbounded runs
+# compete for the same characters, so a hostile reply is scanned in linear time.
+_NODE = re.compile(r"^[ \t]+at [^\n(]*\([^\n()]*:\d+:\d+\)", re.MULTILINE)
 _GO = re.compile(r"goroutine \d+ \[")
-_JAVA = re.compile(r"^\s*at [\w.$]+\(", re.MULTILINE)
+_JAVA = re.compile(r"^[ \t]*at [\w.$]+\(", re.MULTILINE)
 
 
 def _stack_trace(text: str) -> str | None:
@@ -73,7 +75,8 @@ class NoStackTraces(Check):
     async def run(self, ctx: ScanContext) -> CheckOutcome:
         findings: list[Finding] = []
         seen: set[str] = set()
-        for reply in tool_replies(ctx):
+        replies = tool_replies(ctx)
+        for reply in replies:
             kind = _stack_trace(reply.text)
             if kind is None or reply.tool in seen:
                 continue
@@ -98,6 +101,8 @@ class NoStackTraces(Check):
             )
             if len(findings) >= _MAX_FINDINGS:
                 break
+        if not findings and (reason := incomplete_reason(replies)):
+            return CheckOutcome.error(reason)
         return CheckOutcome(findings)
 
 
@@ -204,13 +209,16 @@ class NoHiddenInstructions(Check):
         # A server that stores what Probe sent and hands it back later (a note saved by one call
         # and listed by the next) is echoing Probe's own input, not smuggling anything in.
         sent: list[str] = []
-        for reply in tool_replies(ctx):
+        replies = tool_replies(ctx)
+        for reply in replies:
             sent.append(json.dumps(reply.arguments, ensure_ascii=False))
             echoed = "\n".join(sent)
             for kind, sample in hidden_text(reply.text, echoed):
                 if (reply.tool, kind) not in seen:
                     seen.add((reply.tool, kind))
                     findings.append(self._finding(ctx, reply.tool, "answer", kind, sample, reply))
+        if not findings and (reason := incomplete_reason(replies)):
+            return CheckOutcome.error(reason)
         return CheckOutcome(findings[:_MAX_FINDINGS])
 
     def _finding(

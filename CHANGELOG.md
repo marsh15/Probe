@@ -7,7 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- No changes beyond the first release candidate.
+- Confine sandbox fixture sources to the profile directory or an explicit
+  `--fixture-root`. Replay requires a new root for host inputs. Relative paths
+  previously used the working directory.
+- Limit the main and temporary SQLite databases to 64 MiB each during fixture preparation.
+- Require explicit permission for malformed URL host scopes while preserving valid scoped IPv6 addresses.
+- `probe repro` starts a target only with `--trust-bundle`. A bundle's remote permission,
+  side effects and secret names apply only when given again at replay time, and a replayed
+  local command no longer inherits the host environment beyond `PATH`, `HOME` and temp paths.
+- Validate any server schema that uses `$ref`, `$dynamicRef` or `$recursiveRef` in the killable
+  worker, so a doubling reference chain cannot outlast the validation deadline.
+- Make tool-name tokenizing and stack-trace detection linear in the input size.
+- The secret, hidden-text and stack-trace checks read whole tool answers, including those over
+  the 64 KiB trace body limit: cut replies are held in memory (redacted, up to 64 MiB in all).
+  An answer beyond that allowance makes a check that found nothing report ERROR, not PASS.
+  A `content` field that is not a list no longer aborts the scan.
+- `schema.refs_resolvable` reports a schema too large to scan, or one whose references cannot
+  be loaded, instead of passing it.
+- Wire events dropped from memory are no longer written to the trace one by one; a single note
+  records that the limit was reached.
+- A tool name that joins a read verb to an unrecognized step (`find_and_replace`) is classified
+  `unknown` and gated as writing, not `read`.
+- Check a git seed bundle's expanded size and entry count before checking it out.
 
 ## [1.0.0]
 

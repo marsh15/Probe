@@ -20,6 +20,10 @@ _DATA_KEYWORDS = frozenset({"enum", "const", "default", "examples"})
 _MAX_NODES = 50_000
 _ROOT_URI = "urn:probe:tool-schema"
 _REMOTE_SCHEMES = frozenset({"http", "https", "file", "ftp"})
+# Reported in place of a ref when the scan could not finish, so a schema padded past the walk
+# limit, or one the resolver cannot load, is never reported as free of bad refs.
+TOO_LARGE = (f"(schema over {_MAX_NODES} nodes, not fully scanned)", "too large to scan")
+NOT_LOADABLE = ("(schema references could not be loaded)", "unresolvable")
 
 
 def meta_problems(schema: Any) -> list[str]:
@@ -66,19 +70,20 @@ def ref_problems(schema: Any) -> list[tuple[str, str]]:
     """
     if not isinstance(schema, Mapping):
         return []
-    if not find_refs(schema):
-        return []
     declared = schema.get("$id")
     base = declared if isinstance(declared, str) and urlsplit(declared).scheme else _ROOT_URI
+    refs, complete = _scoped_refs(schema, base)
+    problems: list[tuple[str, str]] = [] if complete else [TOO_LARGE]
+    if not refs:
+        return problems
     try:
         registry: Registry[Any] = STANDARD_RESOURCES.combine(Registry()).with_resource(
             base, Resource.from_contents(schema, default_specification=DRAFT202012)
         )
         resolver = registry.crawl().resolver(base)
-    except Exception:  # an exotic or hostile schema: report nothing rather than crash
-        return []
-    problems: list[tuple[str, str]] = []
-    for ref, scope in dict.fromkeys(_scoped_refs(schema, base)):  # unique, in order
+    except Exception:  # an exotic or hostile schema: its refs cannot be shown to resolve
+        return [*problems, NOT_LOADABLE]
+    for ref, scope in dict.fromkeys(refs):  # unique, in order
         # A ref inside a subschema with its own $id is relative to that resource, not the root.
         target = ref if scope == base else urljoin(scope, ref)
         try:
@@ -92,8 +97,9 @@ def ref_problems(schema: Any) -> list[tuple[str, str]]:
     return problems
 
 
-def _scoped_refs(schema: Any, base: str) -> list[tuple[str, str]]:
-    """(``$ref``, base URI of the resource it sits in) for each ref, as :func:`find_refs`."""
+def _scoped_refs(schema: Any, base: str) -> tuple[list[tuple[str, str]], bool]:
+    """(``$ref``, base URI of the resource it sits in) for each ref, as :func:`find_refs`, and
+    whether the walk finished within the node limit."""
     refs: list[tuple[str, str]] = []
     stack: list[tuple[Any, str]] = [(schema, base)]
     seen = 0
@@ -113,4 +119,4 @@ def _scoped_refs(schema: Any, base: str) -> list[tuple[str, str]]:
                     stack.append((value, scope))
         elif isinstance(node, list):
             stack.extend((item, scope) for item in node)
-    return refs
+    return refs, not stack

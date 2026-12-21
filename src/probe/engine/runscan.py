@@ -119,12 +119,14 @@ class RunConfig:
     secret_env: Sequence[str] = ()
     target_env: dict[str, str] = field(default_factory=dict)
     environ: dict[str, str] | None = None  # where --secret-env values are looked up
+    inherit_target_env: bool = True
     llm: bool = False  # --llm: run the agent-recovery experiment with a judge
     llm_budget_usd: float = 2.0
     llm_cache: Path | None = None
     judge: Judge | None = None  # a ready judge (tests); overrides what --llm would build
     conformance: bool = True  # --no-conformance turns the official suite off
     conformance_image: str = DEFAULT_CONFORMANCE_IMAGE
+    fixture_root: Path | None = None
 
 
 def select_checks(
@@ -243,7 +245,12 @@ def _make_runner(
             cfg.url, i_have_permission=cfg.i_have_permission, headers=headers, recorder=recorder
         )
     if command is not None and cfg.url is None:
-        return LocalStdioRunner(command, env={**resolved.env, **cfg.target_env}, recorder=recorder)
+        return LocalStdioRunner(
+            command,
+            env={**resolved.env, **cfg.target_env},
+            recorder=recorder,
+            inherit_env=cfg.inherit_target_env,
+        )
     raise UsageError("give either --url or a target command after --, not both or neither")
 
 
@@ -252,7 +259,10 @@ def _resolve(cfg: RunConfig) -> tuple[ResolvedProfile, dict[str, str]]:
     environ = cfg.environ if cfg.environ is not None else dict(os.environ)
     try:
         token = scan_token(cfg.seed, cfg.profile.hash)
-        return resolve_profile(cfg.profile, token=token, environ=environ), environ
+        resolved = resolve_profile(cfg.profile, token=token, environ=environ)
+        if cfg.sandbox or (cfg.sandbox is None and (cfg.image or resolved.profile.target.image)):
+            resolved.profile.fixtures.confine_sources(cfg.fixture_root)
+        return resolved, environ
     except ProfileError as exc:
         raise UsageError(str(exc)) from exc
 

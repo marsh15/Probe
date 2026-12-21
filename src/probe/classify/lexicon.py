@@ -127,6 +127,7 @@ KIND_LEXICONS: tuple[tuple[ToolKind, frozenset[str]], ...] = (
 
 def tokenize(text: str) -> tuple[str, ...]:
     """Split identifiers and prose, including camelCase and acronym boundaries."""
-    text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", text)
+    # Zero-width split: a greedy capital run followed by a failing tail backtracks quadratically.
+    text = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", text)
     text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
     return tuple(word.lower() for word in re.findall(r"[A-Za-z0-9]+", text))

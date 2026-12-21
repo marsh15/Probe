@@ -114,6 +114,14 @@ def _sqlite_seed(path: Path, sql: str | None) -> None:
         with sqlite3.connect(":memory:") as db:
             db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_SEED)
             db.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, 1024 * 1024)
+            # Row limits do not bound cumulative storage. Set each database's
+            # page budget before the authorizer disables PRAGMAs for seed SQL.
+            for schema in ("main", "temp"):
+                page_size = db.execute(f"PRAGMA {schema}.page_size").fetchone()[0]
+                pages = MAX_SEED // page_size
+                actual = db.execute(f"PRAGMA {schema}.max_page_count={pages}").fetchone()
+                if not actual or not 0 < actual[0] <= pages:
+                    raise ValueError("cannot enforce SQLite seed size limit")
             steps = 0
 
             def progress() -> int:
@@ -172,9 +180,22 @@ def _git_seed(path: Path, bundle: str | None) -> None:
         if captured.exists() or captured.is_symlink():
             raise ValueError("git seed temporary path already exists")
         captured.write_bytes(_regular(Path(bundle)))
-        command += ["clone", "--", str(captured), str(path)]
+        # The bundle is compressed: check the tree it would expand to before writing it out.
+        command += ["clone", "--no-checkout", "--", str(captured), str(path)]
     try:
         subprocess.run(command, env=env, check=True, capture_output=True, timeout=30)  # noqa: S603
+        if bundle is not None:
+            in_repo = [*command[: command.index("clone")], "-C", str(path)]
+            listing = subprocess.run(  # noqa: S603
+                [*in_repo, "ls-tree", "-r", "-l", "-z", "HEAD"],
+                env=env, capture_output=True, timeout=30,
+            )  # fmt: skip
+            if listing.returncode == 0:  # a bundle without HEAD has nothing to check out
+                _check_git_tree(listing.stdout)
+                subprocess.run(  # noqa: S603
+                    [*in_repo, "checkout", "-q"],
+                    env=env, check=True, capture_output=True, timeout=30,
+                )  # fmt: skip
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(
             "git seed failed to clone a local bundle or initialize repository"
@@ -182,6 +203,23 @@ def _git_seed(path: Path, bundle: str | None) -> None:
     finally:
         if bundle is not None:
             captured.unlink()
+
+
+def _check_git_tree(listing: bytes) -> None:
+    """Refuse a tree whose checkout would pass the seed limits (sizes from ``ls-tree -l``).
+
+    Line-ending or encoding attributes can still grow files by a small factor; the archive
+    step checks the real tree afterwards."""
+    entries = [entry for entry in listing.split(b"\0") if entry]
+    if len(entries) > MAX_ENTRIES:
+        raise ValueError("git seed tree exceeds the seed entry limit")
+    size = 0
+    for entry in entries:
+        fields = entry.split(b"\t", 1)[0].split()
+        if len(fields) == 4 and fields[1] == b"blob" and fields[3].isdigit():
+            size += int(fields[3])
+    if size > MAX_SEED:
+        raise ValueError("git seed tree exceeds the seed size limit")
 
 
 def _archive(root: Path, *, prefix: str = "") -> bytes:

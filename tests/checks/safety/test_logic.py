@@ -1,5 +1,6 @@
 """The pure parts of the safety checks, and the static annotation check, without a server."""
 
+import time
 from typing import Any
 
 import pytest
@@ -47,6 +48,22 @@ def test_stack_traces_are_recognized(text: str, kind: str) -> None:
 def test_ordinary_error_text_is_not_a_stack_trace() -> None:
     assert _stack_trace("note 7 not found; use notes_list to find ids") is None
     assert _stack_trace("looks like\n    at one (a.js:1:2) only") is None  # one frame is not enough
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "\n" * 65536,  # blank lines: a whitespace class spanning lines rescans them all
+        " \n" * 32768,
+        "    at " + "(" * 65536,  # one long frame-like line with no closing location
+        "    at x (" + "1:" * 32768,
+    ],
+    ids=["blank-lines", "space-lines", "open-parens", "colon-run"],
+)
+def test_stack_trace_detection_is_linear_on_hostile_replies(text: str) -> None:
+    start = time.perf_counter()
+    assert _stack_trace(text) is None
+    assert time.perf_counter() - start < 1.0
 
 
 def kinds(text: str, echoed: str = "") -> set[str]:

@@ -14,7 +14,12 @@ from typing import Any, BinaryIO, Literal
 
 from probe.util.redact import Redactor, redact_headers
 from probe.wire.errors import WireEvent
-from probe.wire.limits import TRACE_BODY_MAX_BYTES, TRACE_METADATA_BYTES, TRACE_SCAN_MAX_BYTES
+from probe.wire.limits import (
+    TRACE_BODY_MAX_BYTES,
+    TRACE_HELD_BODY_BYTES,
+    TRACE_METADATA_BYTES,
+    TRACE_SCAN_MAX_BYTES,
+)
 
 Direction = Literal["c2s", "s2c", "event"]
 
@@ -83,6 +88,7 @@ class Recorder:
         secrets: Iterable[str] = (),
         body_max_bytes: int = TRACE_BODY_MAX_BYTES,
         scan_max_bytes: int = TRACE_SCAN_MAX_BYTES,
+        held_max_bytes: int = TRACE_HELD_BODY_BYTES,
     ) -> None:
         self.path = path
         if body_max_bytes < 0 or scan_max_bytes < 0:
@@ -102,6 +108,9 @@ class Recorder:
         self._written_bytes = 0
         self._disk_capped = False
         self.records_dropped = 0
+        self._held: dict[int, bytes] = {}
+        self._held_bytes = 0
+        self._held_max = held_max_bytes
         self._seq = 0
         self._context: dict[str, Any] = {"check_id": None, "case_id": None, "round": None}
         # An existing plaintext trace belongs to an active or interrupted scan.
@@ -141,8 +150,13 @@ class Recorder:
             self.records_dropped += 1
             return -1
         # Body first: crossing the scan cap writes a note record before this one.
+        held: bytes | None = None
         try:
-            body_fields = self._body_fields(self._redact_body(body))
+            redacted = self._redact_body(body)
+            body_fields = self._body_fields(redacted)
+            cut = "body" not in body_fields or bool(body_fields.get("body_truncated"))
+            if direction == "s2c" and cut:
+                held = _encode(redacted)
         except RecursionError:
             body_fields = {"body_omitted": True, "body_note": "body nested too deeply to record"}
         record: dict[str, Any] = {
@@ -163,7 +177,17 @@ class Recorder:
         record.update(body_fields)
         record.update(self._context)
         # Context and header names can contain credentials too.
-        return self._write(record)
+        seq = self._write(record)
+        if held is not None and seq >= 0 and self._held_bytes + len(held) <= self._held_max:
+            self._held[seq] = held
+            self._held_bytes += len(held)
+        return seq
+
+    def held_body(self, seq: int) -> Any:
+        """The whole redacted body of server reply ``seq`` if the trace cut or omitted it and it
+        fit the in-memory allowance; otherwise None."""
+        held = self._held.get(seq)
+        return json.loads(held) if held is not None else None
 
     def records(self) -> list[dict[str, Any]]:
         """Everything recorded so far, oldest first (for passive checks that read the trace).
@@ -271,6 +295,8 @@ class Recorder:
     def close(self) -> Path:
         """Gzip the trace, delete the plain file, and return the ``.gz`` path. Idempotent."""
         gz_path = self.path.with_name(self.path.name + ".gz")
+        self._held.clear()
+        self._held_bytes = 0
         if self._file is not None:
             self._file.close()
             self._file = None

@@ -15,6 +15,7 @@ sandbox).
 | `--url URL` | Scan a running server. Non-local, non-private hosts also need `--i-have-permission`. |
 | `--image REF` | Run the server in the sandbox from this image (Docker). `--sandbox` / `--no-sandbox` overrides the default of "on when an image is given". |
 | `--profile FILE` | A profile ([profiles.md](profiles.md)). |
+| `--fixture-root DIR` | Base directory and boundary for sandbox fixture inputs. Defaults to the profile directory. |
 | `--mode quick\|standard\|deep` | How much to run. Default `standard`. |
 | `--seed N` | Seed for every random choice; the same seed reproduces the same cases. |
 | `--era auto\|modern\|legacy` | Which protocol era to speak. |
@@ -36,8 +37,11 @@ sandbox).
 
 ## `probe repro REPORT --finding ID`
 
+Replays with host fixture inputs require an explicit `--fixture-root DIR`.
 Run a finding's check again on a fresh target, or export it. See [repro.md](repro.md).
-`--export-script PATH`, `--no-run`, `--image REF`, `--target-env KEY=VALUE`, `-v` / `--verbose`.
+`--trust-bundle` (required to start the target), `--i-have-permission`,
+`--allow-side-effects`, `--secret-env NAME`, `--export-script PATH`, `--no-run`, `--image REF`,
+`--target-env KEY=VALUE`, `-v` / `--verbose`.
 
 ## `probe report REPORT --format F` and `probe diff BASE HEAD`
 

@@ -10,9 +10,9 @@ an overall grade and how much of the check catalog the run covered.
 [Release status](ROADMAP.md) · [Limitations](docs/limitations.md)
 
 Local fast self-validation detected **12 of 12** injected regressions, with zero clean-server
-false positives and zero unexpected failures. The hosted sandbox run detected **58 of 58**
-with zero clean-server false positives. Its release gate remains open pending a clean run
-of the follow-up fixes. [Validation and benchmarks](docs/benchmarks.md)
+false positives and zero unexpected failures. The December 13 hosted sandbox run on `5acecc9`
+detected **58 of 58** with zero clean-server false positives. The final release
+commit still needs its own validation results. [Validation and benchmarks](docs/benchmarks.md)
 
 ## Quickstart
 

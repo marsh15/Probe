@@ -51,7 +51,9 @@ fixtures:
 """
     )
     # Deep, as `probe selfval` runs: a full fixtured campaign outgrows standard mode's 300 s.
-    report = await run_scan(RunConfig(out_dir=tmp_path / "out", profile=profile, mode="deep"))
+    report = await run_scan(
+        RunConfig(out_dir=tmp_path / "out", profile=profile, fixture_root=seeded_data, mode="deep")
+    )
     by_id = {r.check_id: r for r in report.results}
     # agent_recovery is the optional model experiment: skipped without --llm.
     behavior = {

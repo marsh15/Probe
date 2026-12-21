@@ -76,7 +76,7 @@ def _profile(setup: Setup, job: Job) -> Profile:
     profile = load_profile(setup.profiles_dir / PROFILES[(setup.backend, job.transport)])
     if setup.local or job.transport != "stdio":
         return profile
-    seed, routes = prepare(setup.out_dir / "assets" / job.label, _require_src(setup))
+    seed, routes = prepare(setup.out_dir.absolute() / "assets" / job.label, _require_src(setup))
     return with_fixtures(profile, seed, routes)
 
 
@@ -103,6 +103,7 @@ async def run_job(setup: Setup, job: Job) -> JobResult:
                     profile=profile,
                     mode=setup.mode,
                     seed=job.seed,
+                    fixture_root=setup.out_dir / "assets" / job.label,
                     target_env=_bug_env(job),
                     conformance=False,  # selfval measures Probe's own checks, not the suite's
                 )

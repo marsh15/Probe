@@ -81,7 +81,9 @@ false positives** and **zero unexpected failures**.
 
 Repeat with `make selfval-fast` from the repository root. The hosted result
 on the previous revision recorded one false positive and eight unexpected failures.
-The full sandbox accuracy gate remains open. [Previous hosted run](https://github.com/marsh15/Probe/actions/runs/46346502144)
+That [earlier hosted run](https://github.com/marsh15/Probe/actions/runs/46346502144)
+predates the December 13 pass below. See the [release gates](../ROADMAP.md#release-gates)
+for the evidence required on the final commit.
 
 ## Full sandbox self-validation
 

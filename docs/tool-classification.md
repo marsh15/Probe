@@ -87,6 +87,12 @@ abbreviations are not interpreted linguistically. A missing match yields
 `unknown`, which the existing engine includes in its writing-tool gate.
 Classification is a deterministic hint, not proof of what a server will do.
 
+A name that joins steps with `and` or `then` is read-only only when every step has
+a recognized word. In `find_and_replace` or `check_and_pay_invoice` the second step
+is not in the vocabulary and may change state, so the read verb in the first step
+does not make the tool `read`. The tool is `unknown` and gated as writing. This rule
+only ever moves a name from `read` to `unknown`; the vocabulary is unchanged.
+
 These two refinements supersede the initial fixed vocabulary and
 description-only-as-fallback rules under the user's explicit approval,
 “Refine heuristics; keep 95% gate.” Profile and strict annotation precedence,

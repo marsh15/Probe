@@ -5,6 +5,20 @@ need a different classification, which arguments are known to work, and who the 
 Everything is optional. `probe run --profile FILE` uses one; `probe profile validate FILE...`
 checks them; `probe profile init [--from-report report.json]` scaffolds one.
 
+Use profiles from trusted sources. Validation checks the configuration format.
+It does not establish permission to run a command, read a fixture or use a credential.
+Review the target, fixture paths, identities and environment references before use.
+Local commands run on the host. In Docker mode the target runs in a container,
+but Probe prepares fixtures on the host.
+
+For sandbox fixtures, `fs.seed_dir`, `http.routes`, `sqlite.seed_sql` and
+`git.seed_bundle` must resolve inside the profile directory or the directory you
+select with `--fixture-root DIR`. Relative paths start at that directory. Absolute
+paths work only inside it. Missing paths and symlinks leading outside it are rejected.
+If older profiles used paths relative to the working directory, move their inputs
+into a dedicated fixture directory and update the paths. Keep unrelated files and
+credentials out of this directory. A filesystem seed can include the whole directory.
+
 Unknown keys are errors (a typo never silently does nothing), and every skipped check needs a
 written reason.
 

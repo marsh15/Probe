@@ -165,3 +165,18 @@ def test_a_cut_body_keeps_a_summary_of_what_analysis_needs(tmp_path: Path) -> No
     assert "body_summary" not in records[2]
     assert message_summary({"result": {"tools": [1]}}) == {"result": {}}  # absent stays absent
     assert message_summary("x") is None
+
+
+def test_a_cut_server_reply_is_held_whole_and_redacted_within_a_budget(tmp_path: Path) -> None:
+    rec = Recorder(tmp_path / "trace", secrets=["s3cr3t-value"], body_max_bytes=64,
+                   held_max_bytes=400)  # fmt: skip
+    big = {"id": 1, "result": {"content": [{"type": "text", "text": "s3cr3t-value " + "x" * 200}]}}
+    seq = rec.record("s2c", "stdio", big)
+    held = rec.held_body(seq)
+    assert held is not None and held["result"]["content"][0]["text"].startswith(REDACTED)
+    assert held["result"]["content"][0]["text"].endswith("x" * 200)
+    assert rec.held_body(rec.record("c2s", "stdio", big)) is None  # only server replies
+    assert rec.held_body(rec.record("s2c", "stdio", {"id": 2, "small": 1})) is None  # not cut
+    rec.record("s2c", "stdio", big)
+    assert rec.held_body(rec.record("s2c", "stdio", big)) is None  # past the budget
+    rec.close()

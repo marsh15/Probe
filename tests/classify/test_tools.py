@@ -1,5 +1,6 @@
 """Behavior contracts for the standalone classifier (no server or schema resolver)."""
 
+import time
 from copy import deepcopy
 from typing import Any
 
@@ -530,3 +531,45 @@ def test_url_description_requires_the_url_word_and_formats_are_exact() -> None:
         {"properties": {"first": {"description": "curl options"}, "second": {"format": "URI"}}},
     )
     assert info.param_roles == {}
+
+
+def test_tokenizing_a_long_capital_run_is_linear() -> None:
+    from probe.classify.lexicon import tokenize
+
+    start = time.perf_counter()
+    assert tokenize("A" * 100_000) == ("a" * 100_000,)
+    assert time.perf_counter() - start < 1.0
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("HTTPServer", ("http", "server")),
+        ("getHTTPResponseCode", ("get", "http", "response", "code")),
+        ("ABcDEf", ("a", "bc", "d", "ef")),
+        ("parseXMLAndJSON", ("parse", "xml", "and", "json")),
+        ("notes_list2Items", ("notes", "list2", "items")),
+    ],
+)
+def test_tokenize_splits_acronym_and_camel_case_boundaries(
+    text: str, words: tuple[str, ...]
+) -> None:
+    from probe.classify.lexicon import tokenize
+
+    assert tokenize(text) == words
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "find_and_replace",
+        "get_and_clear_cache",
+        "fetch_and_install_package",
+        "check_and_pay_invoice",
+        "get_and_restart_service",
+        "list_and_uninstall_plugins",
+    ],
+)
+def test_a_read_verb_does_not_hide_a_mutating_one(name: str) -> None:
+    # Unannotated: the name alone decides whether the side-effect gate lets Probe call it.
+    assert classify_tool(name, {"type": "object"}).kind != "read"

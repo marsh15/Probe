@@ -35,30 +35,36 @@ def config_for(
     target_env: Mapping[str, str] | None = None,
     image: str | None = None,
     environ: Mapping[str, str] | None = None,
+    fixture_root: Path | None = None,
+    i_have_permission: bool = False,
+    allow_side_effects: bool = False,
 ) -> RunConfig:
     """The scan settings for the replay: the bundle's, with the caller's overrides on top."""
     env = {**bundle.run.target_env, **(target_env or {})}
-    host = environ or {}
+    # The caller supplies only approved values. A recorded name alone grants no access.
+    host = {k: v for k, v in (environ or {}).items() if k in bundle.run.secret_env}
     for name in bundle.run.secret_env:
         if name in host and name not in env:
             env[name] = host[name]  # secret values are never stored: take them from the host
     return RunConfig(
         out_dir=out_dir,
+        fixture_root=fixture_root,
         command=bundle.target.command,
         url=bundle.target.url,
         profile=Profile.model_validate(bundle.profile),
         mode=bundle.run.mode,
         seed=bundle.run.seed,
         era=bundle.run.era,
-        allow_side_effects=bundle.run.allow_side_effects,
+        allow_side_effects=allow_side_effects and bundle.run.allow_side_effects,
         only=[bundle.check_id],
         timeout_scale=bundle.run.timeout_scale,
         image=image or bundle.target.image,
-        sandbox=bundle.target.sandbox,
-        i_have_permission=bundle.target.i_have_permission,
+        sandbox=True if bundle.target.sandbox else None,
+        i_have_permission=i_have_permission and bundle.target.i_have_permission,
         secret_env=bundle.run.secret_env,
         target_env=env,
-        environ=dict(host) if environ is not None else None,
+        environ=host,
+        inherit_target_env=False,
         conformance_image=bundle.run.conformance_image or DEFAULT_CONFORMANCE_IMAGE,
     )
 
@@ -77,9 +83,21 @@ async def replay(
     target_env: Mapping[str, str] | None = None,
     image: str | None = None,
     environ: Mapping[str, str] | None = None,
+    fixture_root: Path | None = None,
+    i_have_permission: bool = False,
+    allow_side_effects: bool = False,
 ) -> ReplayOutcome:
     with tempfile.TemporaryDirectory(prefix="probe-repro-") as scratch:
-        cfg = config_for(bundle, Path(scratch), target_env=target_env, image=image, environ=environ)
+        cfg = config_for(
+            bundle,
+            Path(scratch),
+            target_env=target_env,
+            image=image,
+            fixture_root=fixture_root,
+            environ=environ,
+            i_have_permission=i_have_permission,
+            allow_side_effects=allow_side_effects,
+        )
         report = await run_scan(cfg)
     if report.scan.status != "completed":
         return ReplayOutcome("target_unavailable", "the target did not start or answer")

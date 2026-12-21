@@ -332,3 +332,20 @@ async def test_parent_exit_fails_requests_even_while_inherited_pipes_stay_open(
     finally:
         process.gate.set()
         await t.close(grace_s=0.01)
+
+
+async def test_events_dropped_from_memory_are_not_written_one_per_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from probe.wire import transport_base
+
+    monkeypatch.setattr(transport_base, "MAX_EVENTS", 5)
+    rec = Recorder(tmp_path / "trace")
+    t = MemoryTransport(recorder=rec)
+    for _ in range(1000):
+        t._receive(parse_line(b"not json"))
+    assert len(t.events()) == 5 and t.events_dropped == 995
+    await t.close()
+    events = [r for r in read_trace(rec.close()) if r.get("dir") == "event"]
+    assert len(events) == 6  # the five kept events and one note that later ones were dropped
+    assert events[-1]["body"]["kind"] == "events_dropped"

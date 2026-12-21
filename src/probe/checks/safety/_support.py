@@ -98,6 +98,9 @@ class ToolReply:
     seq: int
     text: str  # everything a client would show or feed to a model: content, structured data, errors
     is_error: bool
+    # False when the trace kept only part of the answer (or none): ``text`` is then the kept raw
+    # prefix, and a check that finds nothing in it cannot call the answer clean.
+    complete: bool = True
 
 
 def _reply_text(message: dict[str, Any]) -> str:
@@ -108,7 +111,8 @@ def _reply_text(message: dict[str, Any]) -> str:
     if not isinstance(result, dict):
         return ""
     parts: list[str] = []
-    for block in result.get("content") or []:
+    content = result.get("content")  # server data: any JSON, not necessarily a list
+    for block in content if isinstance(content, list) else []:
         if isinstance(block, dict) and isinstance(block.get("text"), str):
             parts.append(block["text"])
     if "structuredContent" in result:
@@ -121,6 +125,7 @@ def tool_replies(ctx: ScanContext) -> list[ToolReply]:
     response is paired with the latest earlier request that has its id)."""
     sent: dict[Any, dict[str, Any]] = {}
     found: list[ToolReply] = []
+    held_body = getattr(ctx, "held_body", None)  # whole replies the trace cut or left out
     records = [r for r in ctx.trace_records() if "instance" not in r]
     for record in sorted(records, key=lambda r: r["seq"]):
         view = message_view(record)
@@ -131,17 +136,34 @@ def tool_replies(ctx: ScanContext) -> list[ToolReply]:
             sent[view["id"]] = view.get("params") or {}
         elif record.get("dir") == "s2c" and view["id"] in sent:
             params = sent.pop(view["id"])
+            complete = not (record.get("body_truncated") or record.get("body_omitted"))
+            whole = held_body(record["seq"]) if not complete and held_body is not None else None
+            if isinstance(whole, dict):
+                view, complete = whole, True
             result = view.get("result")
             is_error = "error" in view or (
                 isinstance(result, dict) and result.get("isError") is True
             )
+            kept = record.get("body")
+            text = _reply_text(view) if complete else kept if isinstance(kept, str) else ""
             found.append(
                 ToolReply(
                     str(params.get("name")), params.get("arguments"), record["seq"],
-                    _reply_text(view), is_error,
+                    text, is_error, complete,
                 )
             )  # fmt: skip
     return found
+
+
+def incomplete_reason(replies: list[ToolReply]) -> str | None:
+    """Why a check that found nothing cannot pass: answers the trace did not keep in full."""
+    cut = sum(not reply.complete for reply in replies)
+    if not cut:
+        return None
+    return (
+        f"{cut} tool answer(s) were too large to inspect in full (over the trace body limit); "
+        "no problem was found in what was kept"
+    )
 
 
 def excerpt(text: str, start: int, width: int = 80) -> str:

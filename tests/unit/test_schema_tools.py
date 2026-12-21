@@ -141,3 +141,26 @@ def test_modern_pages_need_the_cache_fields() -> None:
 def test_problem_lists_are_capped() -> None:
     page = {**MODERN_PAGE, "tools": [{} for _ in range(100)]}
     assert len(list_tools_problems(page, "2026-07-28")) <= 20
+
+
+def test_padding_cannot_hide_a_remote_ref_past_the_scan_limit() -> None:
+    # Many small properties ahead of the remote $ref used to exhaust the node budget silently.
+    padding = {f"p{i}": {"type": "string"} for i in range(30_000)}
+    schema = {
+        "type": "object",
+        # The walk is last-in first-out, so the ref listed first is reached last.
+        "properties": {"a": {"$ref": "http://169.254.169.254/latest/meta-data/"}, **padding},
+    }
+    problems = ref_problems(schema)
+    assert problems and all(kind != "resolves" for _, kind in problems)
+    assert any("not fully scanned" in ref or kind == "remote" for ref, kind in problems)
+
+
+def test_a_schema_that_cannot_be_crawled_is_not_reported_clean(monkeypatch) -> None:
+    from probe.schema import jsonschema_tools
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise ValueError("hostile")
+
+    monkeypatch.setattr(jsonschema_tools.Resource, "from_contents", broken)
+    assert ref_problems({"$ref": "#/$defs/a", "$defs": {"a": {}}}) != []

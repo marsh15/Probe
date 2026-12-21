@@ -392,3 +392,24 @@ def test_output_directory_is_a_file_exits_usage(tmp_path):
     (tmp_path / "out").write_text("occupied")
     result = run(tmp_path, "--only", "schema.tools_list_valid")
     assert result.exit_code == 2, result.output
+
+
+def test_fixture_root_refuses_outside_input_before_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from probe.engine import runscan
+
+    def unexpected_runner(*args: object, **kwargs: object) -> None:
+        pytest.fail("a rejected fixture must not start a runner")
+
+    monkeypatch.setattr(runscan, "_make_runner", unexpected_runner)
+    directory = tmp_path / "profiles"
+    directory.mkdir()
+    profile = directory / "demo.yaml"
+    profile.write_text("version: 1\nfixtures:\n  fs: {seed_dir: '..'}\n")
+    result = runner.invoke(
+        app,
+        ["run", "--profile", str(profile), "--image", "example", "--out", str(tmp_path / "out")],
+    )
+    assert result.exit_code == 2, result.output
+    assert "outside --fixture-root" in result.output

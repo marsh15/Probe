@@ -61,6 +61,17 @@ def test_database_path_must_be_confined(path):
         build_seed(section(sqlite={"path": path}), token=TOKEN)
 
 
+@pytest.mark.parametrize("schema", ["main", "temp"])
+def test_sqlite_seed_limits_database_pages(tmp_path, monkeypatch, schema):
+    with sqlite3.connect(":memory:") as db:
+        page_size = db.execute("PRAGMA page_size").fetchone()[0]
+    monkeypatch.setattr("probe.sandbox.fixtures.MAX_SEED", 2 * page_size)
+    sql = tmp_path / "seed.sql"
+    sql.write_text(f"CREATE TABLE {schema}.first (id); CREATE TABLE {schema}.second (id);")
+    with pytest.raises(ValueError, match=r"SQLite seed failed: .*full"):
+        build_seed(section(sqlite={"path": "app.db", "seed_sql": str(sql)}), token=TOKEN)
+
+
 def test_sqlite_seed_is_a_real_database(tmp_path):
     sql = tmp_path / "seed.sql"
     sql.write_text("CREATE TABLE notes (text); INSERT INTO notes VALUES ('seeded');")
@@ -271,3 +282,35 @@ async def test_failed_inspector_is_removed_and_reports_the_operation(tmp_path, m
         assert inspector.removed
         assert inspector.kwargs["network_mode"] == "none"
         assert inspector.kwargs["volumes"][env.names["data"]]["mode"] == "ro"
+
+
+def test_a_git_bundle_that_expands_past_the_limit_is_refused_before_checkout(tmp_path, monkeypatch):
+    import subprocess
+
+    from probe.sandbox import fixtures
+
+    def git(*args):
+        command = ["git", *args]
+        subprocess.run(command, check=True, capture_output=True)  # noqa: S603 - fixed test argv
+
+    repo = tmp_path / "repo"
+    git("init", str(repo))
+    with (repo / "zeros").open("wb") as handle:  # compresses to a few hundred KB
+        handle.truncate(fixtures.MAX_SEED + 1)
+    git("-C", str(repo), "add", ".")
+    git("-C", str(repo), "-c", "user.name=P", "-c", "user.email=p@e.test", "commit", "-m", "s")
+    bundle = tmp_path / "seed.bundle"
+    git("-C", str(repo), "bundle", "create", str(bundle), "HEAD")
+    assert bundle.stat().st_size < fixtures.MAX_SEED // 16
+
+    commands: list[list[str]] = []
+    real_run = subprocess.run
+
+    def spy(command, *args, **kwargs):
+        commands.append(list(command))
+        return real_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(fixtures.subprocess, "run", spy)
+    with pytest.raises(ValueError, match="git seed"):
+        build_seed(section(git={"path": "repo", "seed_bundle": str(bundle)}), token=TOKEN)
+    assert not any("checkout" in command for command in commands)  # nothing was expanded

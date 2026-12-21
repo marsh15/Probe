@@ -156,6 +156,7 @@ async def test_fixtures_profile_scan_wires_stdio_and_http(tmp_path):
             RunConfig(
                 out_dir=tmp_path / transport,
                 profile=profile,
+                fixture_root=tmp_path,
                 only=["protocol.discover_implemented"],
             )
         )

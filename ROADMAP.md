@@ -18,8 +18,10 @@ and [changelog](CHANGELOG.md) for what is implemented.
 
 ## Release gates
 
-1. Done: CI (three Python versions, macOS, coverage, fast self-validation, Action smoke test)
-   and the nightly sandbox self-validation, Docker tests, conformance, and timing jobs.
+1. Pending for the final release commit. Record the commit SHA and links to CI
+   (three Python versions, macOS, coverage, fast self-validation and Action smoke test)
+   and the nightly sandbox, Docker, conformance and timing results.
+   The December 13 sandbox pass covers `5acecc9`. It does not certify later changes.
 2. Owner: configure PyPI trusted publishing, date the 1.0.0 changelog entry, and push the
    `v1.0.0` tag, following the [release guide](docs/releasing.md).
 3. Owner: make the GHCR images public and verify the PyPI package, the images, and the tagged

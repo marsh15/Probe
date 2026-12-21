@@ -1,5 +1,6 @@
 """LocalStdioRunner: real child processes (the fake servers from the wire tests)."""
 
+import os
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -140,4 +141,32 @@ async def test_the_environment_can_be_withheld(
         assert await ask(await isolated.start()) == {"token": None}
     finally:
         await inherited.stop()
+        await isolated.stop()
+
+
+async def test_a_withheld_environment_still_finds_commands_on_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Replays withhold the host environment, but a bundle's `npx server` or `uv run`
+    # must still resolve: PATH and HOME locate programs, they are not credentials.
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    server = bindir / "probe-env-server"
+    server.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "for line in sys.stdin:\n"
+        "    m = json.loads(line)\n"
+        "    print(json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': {"
+        "'home': os.environ.get('HOME'), 'token': os.environ.get('PROBE_SECRET_TOKEN')}}),"
+        " flush=True)\n"
+    )
+    server.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PROBE_SECRET_TOKEN", "hunter2")
+    isolated = LocalStdioRunner(["probe-env-server"], inherit_env=False)
+    try:
+        assert await ask(await isolated.start()) == {"home": str(tmp_path), "token": None}
+    finally:
         await isolated.stop()

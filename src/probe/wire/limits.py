@@ -46,6 +46,9 @@ MAX_SERVER_REQUEST_BYTES = 16 * MiB
 MAX_REQUEST_IDS = 100_000
 MAX_TIMEOUT_HISTORY = 10_000
 TRACE_METADATA_BYTES = 1 * MiB
+# Server replies cut or left out of the trace are still held whole (redacted, encoded) in
+# memory up to this total, so the safety checks can read every answer, not just its prefix.
+TRACE_HELD_BODY_BYTES = 64 * MiB
 
 
 def request_timeout(mode: Mode, scale: float = 1.0) -> float:

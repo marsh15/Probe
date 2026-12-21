@@ -57,3 +57,25 @@ def test_a_batch_keeps_the_verdicts_judged_before_the_deadline() -> None:
     hostile = {"type": "string", "pattern": "^(a+)+$"}
     results = judge([(fine, "aaa"), (fine, "b"), (hostile, "a" * 40 + "!")], deadline_s=2.0)
     assert results[0] == [] and results[1] and results[2] is None
+
+
+def _doubling_refs(levels: int) -> dict[str, Any]:
+    """Each definition refers to the next twice: 2**levels evaluations, in a few KB."""
+    defs: dict[str, Any] = {
+        f"d{i}": {"allOf": [{"$ref": f"#/$defs/d{i + 1}"}, {"$ref": f"#/$defs/d{i + 1}"}]}
+        for i in range(levels)
+    }
+    defs[f"d{levels}"] = {"type": "string"}
+    return {"$ref": "#/$defs/d0", "$defs": defs}
+
+
+def test_a_ref_amplification_schema_is_cut_off_at_the_deadline() -> None:
+    started = time.monotonic()
+    assert judge([(_doubling_refs(40), "ok")], deadline_s=1.0) == [None]
+    assert time.monotonic() - started < 10  # judged in the killable worker, not in-process
+
+
+def test_a_small_ref_schema_is_still_judged() -> None:
+    valid, invalid = judge([(_doubling_refs(3), "ok"), (_doubling_refs(3), 5)], deadline_s=30.0)
+    assert valid == []
+    assert invalid and all("5 is not of type 'string'" in p for p in invalid)
