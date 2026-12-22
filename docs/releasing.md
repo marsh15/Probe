@@ -22,7 +22,7 @@ creates the GitHub release from the matching CHANGELOG section.
    default in `integrations/github-action/action.yml` (a test compares them). Refresh the
    lockfile with `uv lock`.
 2. In `CHANGELOG.md`, move the release notes into `## [X.Y.Z] - DATE` and keep
-   `## [Unreleased]` above it. Date the entry on the day of publication.
+   `## [Unreleased]` above it with a `- Nothing yet.` line (a test rejects an empty section). Date the entry on the day of publication.
 3. Confirm `make check` and `make cov` pass. Review the full sandbox self-validation artifact
    for this commit, the hosted Action smoke test, and the conformance results before publishing. Commit the release
    version and changelog, and push to `main`.

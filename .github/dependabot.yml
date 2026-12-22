@@ -1,0 +1,15 @@
+# Actions are pinned to commits, so they only move when a pull request moves them.
+# CI does not run release.yml: read any change to it by hand before merging.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /integrations/github-action
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

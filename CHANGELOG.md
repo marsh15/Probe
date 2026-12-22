@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Nothing yet.
+
+## [1.0.0]
+
+### Deferred
+
+- The third-party corpus study, public scorecard, outreach, and follow-up publications.
+- Live-provider benchmarks for the optional model judge.
+
+### Security
+
 - Confine sandbox fixture sources to the profile directory or an explicit
   `--fixture-root`. Replay requires a new root for host inputs. Relative paths
   previously used the working directory.
@@ -18,6 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Validate any server schema that uses `$ref`, `$dynamicRef` or `$recursiveRef` in the killable
   worker, so a doubling reference chain cannot outlast the validation deadline.
 - Make tool-name tokenizing and stack-trace detection linear in the input size.
+- A tool name that joins a read verb to an unrecognized step (`find_and_replace`) is classified
+  `unknown` and gated as writing, not `read`.
+- Check a git seed bundle's expanded size and entry count before checking it out.
+- With `publish-evidence: true`, text from the scanned server can no longer issue workflow
+  commands to the GitHub runner.
+- Every third-party action in the workflows and in the Action is pinned to a commit.
+
+### Changed
+- The GitHub Action installs the `probe-mcp` release it belongs to instead of the latest one.
+  Set `probe-version: ""` for the previous behavior.
+- Redesign the HTML report. A label at the top shows grade and coverage at equal weight, the highest severity found, and counts by severity. Sections are numbered and a sticky rail tracks them. Findings are grouped by severity, each with its evidence, why it matters, how to fix it, and a copyable repro command. Checks list failures first, link each failing check to its finding, and show a filter count and an empty state. Hazard colour appears only on checks that failed. The report keeps its single-file, no-network, no-script, print and accessibility guarantees. Design records are in `PRODUCT.md` and `DESIGN.md`.
+
+### Fixed
 - The secret, hidden-text and stack-trace checks read whole tool answers, including those over
   the 64 KiB trace body limit: cut replies are held in memory (redacted, up to 128 MiB in all).
   An answer beyond that allowance makes a check that found nothing report ERROR, not PASS.
@@ -26,9 +50,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   be loaded, instead of passing it.
 - Wire events dropped from memory are no longer written to the trace one by one; a single note
   records that the limit was reached.
-- A tool name that joins a read verb to an unrecognized step (`find_and_replace`) is classified
-  `unknown` and gated as writing, not `read`.
-- Check a git seed bundle's expanded size and entry count before checking it out.
 - The sandbox relay accepts 400 connections at once instead of 128. It dropped some calls of a
   200-call burst, which `operability.burst_resilient` then reported against an HTTP server.
 - A Docker failure while Probe resets fixtures is no longer reported as a crash of the server,
@@ -36,24 +57,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stdio server gets 30 seconds to start every time Probe starts it, not only the first time.
   A second instance or a restart slower than 10 seconds was reported as a server that answers
   differently or crashed.
-
-- The GitHub Action installs the `probe-mcp` release it belongs to instead of the latest one.
-  Set `probe-version: ""` for the previous behavior.
-- With `publish-evidence: true`, text from the scanned server can no longer issue workflow
-  commands to the GitHub runner.
-- Every third-party action in the workflows and in the Action is pinned to a commit.
-
-## [1.0.0]
-
-### Deferred
-
-- The third-party corpus study, public scorecard, outreach, and follow-up publications.
-- Live-provider benchmarks for the optional model judge.
-
-### Changed
-- Redesign the HTML report. A label at the top shows grade and coverage at equal weight, the highest severity found, and counts by severity. Sections are numbered and a sticky rail tracks them. Findings are grouped by severity, each with its evidence, why it matters, how to fix it, and a copyable repro command. Checks list failures first, link each failing check to its finding, and show a filter count and an empty state. Hazard colour appears only on checks that failed. The report keeps its single-file, no-network, no-script, print and accessibility guarantees. Design records are in `PRODUCT.md` and `DESIGN.md`.
-
-### Fixed
 - The reference server answers `tasks/get`, `tasks/update` and `tasks/cancel` from a client that did not declare the Tasks extension with `-32021` and HTTP 400, as the Tasks specification requires, instead of `-32602`.
 - Reserve one call for the serial follow-up in `operability.burst_resilient` when the scan budget limits a burst.
 - Propagate the merged nightly self-validation verdict to the GitHub Actions job.
