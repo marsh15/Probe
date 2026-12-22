@@ -23,7 +23,7 @@ from probe.wire.errors import RequestTimeout, TransportClosed, WireEvent
 from probe.wire.jsonrpc import ErrorResponse, Response, ResultResponse
 from probe.wire.limits import request_timeout
 from probe.wire.recorder import Recorder
-from probe.wire.session import Exchange, Session
+from probe.wire.session import Exchange, Session, first_answer_timeout
 from probe.wire.transport_base import Transport
 from probe.wire.transport_http import HttpRequestFailed, HttpTransport, RawHttpResult
 from probe.wire.transport_stdio import StdioTransport
@@ -407,6 +407,7 @@ class ScanContext:
             era=era,
             client_capabilities=old.client_capabilities,
             seed=self.config.seed,
+            probe_timeout=first_answer_timeout(transport),
             request_timeout=request_timeout(self.config.mode, self.config.timeout_scale),
             modern_version=old.protocol_version if era == "modern" else "2026-07-28",
             legacy_version=old.protocol_version if era == "legacy" else "2025-11-25",

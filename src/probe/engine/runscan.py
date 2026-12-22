@@ -40,7 +40,7 @@ from probe.config.profile import (
 from probe.engine.budget import Budget
 from probe.engine.discovery import list_tools, tool_infos
 from probe.engine.fixtures import ScanFixtures as FixtureSet
-from probe.engine.outcomes import CheckResult, Mode, Status, Transport
+from probe.engine.outcomes import CheckResult, Mode, Status
 from probe.engine.scan import ScanAborted, run_checks
 from probe.engine.versions import CATALOG_VERSION, SCORING_VERSION
 from probe.llm.factory import LlmUnavailable, make_judge
@@ -79,9 +79,15 @@ from probe.wire.errors import (
     UnmatchedResponse,
 )
 from probe.wire.jsonrpc import encode
-from probe.wire.limits import ERA_PROBE_TIMEOUT_S, STARTUP_TIMEOUT_S, request_timeout
+from probe.wire.limits import request_timeout
 from probe.wire.recorder import Recorder
-from probe.wire.session import LEGACY_VERSIONS, EraChoice, NegotiationFailed, Session
+from probe.wire.session import (
+    LEGACY_VERSIONS,
+    EraChoice,
+    NegotiationFailed,
+    Session,
+    first_answer_timeout,
+)
 from probe.wire.transport_http import HttpRequestFailed
 
 TRACE_FILE = "trace.jsonl"
@@ -412,15 +418,13 @@ async def _connect(
         await fixtures.start()
     startup_started_ms = time.time_ns() / 1_000_000
     transport = await runner.start()
-    stdio = runner.transport_kind is Transport.STDIO
     session = await Session.open(
         transport,
         era=cfg.era,
         # A profile that answers elicitations tells the server this client can be asked.
         client_capabilities={"elicitation": {}} if cfg.profile.elicitation_answers else None,
         seed=cfg.seed,
-        # On stdio the first answer also waits for the server to boot.
-        probe_timeout=STARTUP_TIMEOUT_S if stdio else ERA_PROBE_TIMEOUT_S,
+        probe_timeout=first_answer_timeout(transport),
         request_timeout=request_timeout(cfg.mode, cfg.timeout_scale),
     )
     listing = await list_tools(

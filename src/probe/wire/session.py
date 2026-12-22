@@ -29,7 +29,11 @@ from probe.wire.jsonrpc import (
     Response,
     ResultResponse,
 )
-from probe.wire.limits import DEFAULT_REQUEST_TIMEOUT_S, ERA_PROBE_TIMEOUT_S
+from probe.wire.limits import (
+    DEFAULT_REQUEST_TIMEOUT_S,
+    ERA_PROBE_TIMEOUT_S,
+    STARTUP_TIMEOUT_S,
+)
 from probe.wire.transport_base import Transport
 from probe.wire.transport_http import HttpRequestFailed, HttpTransport, RawHttpResult
 
@@ -98,6 +102,14 @@ class _ModernError:
 @dataclass(frozen=True, slots=True)
 class _Legacy:
     why: str
+
+
+def first_answer_timeout(transport: Transport) -> float:
+    """How long a target may take over its first answer on a new connection.
+
+    Behind stdio that is a process that still has to start; an HTTP target is already running.
+    """
+    return ERA_PROBE_TIMEOUT_S if isinstance(transport, HttpTransport) else STARTUP_TIMEOUT_S
 
 
 class Session:
