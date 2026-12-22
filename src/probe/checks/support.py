@@ -11,6 +11,7 @@ from probe.checks.context import ScanContext
 from probe.engine.outcomes import Evidence, Finding, Mode, ReproCase, Severity
 from probe.util.redact import redact_headers
 from probe.wire.jsonrpc import ResultResponse
+from probe.wire.limits import ERA_PROBE_TIMEOUT_S, STARTUP_TIMEOUT_S
 from probe.wire.session import Era as EraName
 from probe.wire.session import Session
 from probe.wire.transport_base import Transport
@@ -113,7 +114,10 @@ async def open_fresh(
             era=era,
             client_capabilities=old.client_capabilities,
             seed=ctx.config.seed,
-            probe_timeout=10.0,
+            # Like the scan's first connection: a new process also has to start.
+            probe_timeout=(
+                ERA_PROBE_TIMEOUT_S if isinstance(main, HttpTransport) else STARTUP_TIMEOUT_S
+            ),
             request_timeout=30.0,
         )
     except BaseException:

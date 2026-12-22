@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   200-call burst, which `operability.burst_resilient` then reported against an HTTP server.
 - A Docker failure while Probe resets fixtures is no longer reported as a crash of the server,
   and Docker calls may take 120 seconds instead of 30 before they fail.
+- A second instance of a stdio server gets 30 seconds to start, like the first. A start slower
+  than 10 seconds was reported as a server that answers differently.
 
 ## [1.0.0]
 
