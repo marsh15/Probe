@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worker, so a doubling reference chain cannot outlast the validation deadline.
 - Make tool-name tokenizing and stack-trace detection linear in the input size.
 - The secret, hidden-text and stack-trace checks read whole tool answers, including those over
-  the 64 KiB trace body limit: cut replies are held in memory (redacted, up to 64 MiB in all).
+  the 64 KiB trace body limit: cut replies are held in memory (redacted, up to 128 MiB in all).
   An answer beyond that allowance makes a check that found nothing report ERROR, not PASS.
   A `content` field that is not a list no longer aborts the scan.
 - `schema.refs_resolvable` reports a schema too large to scan, or one whose references cannot

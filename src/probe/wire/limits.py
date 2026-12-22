@@ -48,7 +48,8 @@ MAX_TIMEOUT_HISTORY = 10_000
 TRACE_METADATA_BYTES = 1 * MiB
 # Server replies cut or left out of the trace are still held whole (redacted, encoded) in
 # memory up to this total, so the safety checks can read every answer, not just its prefix.
-TRACE_HELD_BODY_BYTES = 64 * MiB
+# One tool with unbounded output sends about 70 MiB in a deep scan (self-validation bug b22).
+TRACE_HELD_BODY_BYTES = 128 * MiB
 
 
 def request_timeout(mode: Mode, scale: float = 1.0) -> float:
