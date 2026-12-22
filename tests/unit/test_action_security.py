@@ -1,5 +1,7 @@
 import os
+import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -62,6 +64,68 @@ def test_action_gates_all_evidence_publication_on_explicit_opt_in():
     ]
     assert len(steps) == 7
     assert all("inputs.publish-evidence == 'true'" in step["if"] for step in steps)
+
+
+def published_scan(tmp_path: Path) -> list[str]:
+    """The console lines of a published scan whose server printed workflow commands."""
+    action = yaml.safe_load(Path("integrations/github-action/action.yml").read_text())
+    script = next(s["run"] for s in action["runs"]["steps"] if s.get("id") == "run")
+    tmp_path.mkdir(exist_ok=True)
+    binary = tmp_path / "probe"
+    # No final newline: the command that turns processing back on must still start a line.
+    binary.write_text(
+        "#!/bin/bash\necho '::add-mask::evidence'\necho '::error::forged' >&2\n"
+        "printf 'last ::warning::x'\nexit 1\n"
+    )
+    binary.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+        "PUBLISH_EVIDENCE": "true",
+    }
+    result = subprocess.run(  # noqa: S603
+        ["/bin/bash", "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert "exit_code=1\n" in (tmp_path / "output").read_text()
+    # One stream, so no server text can arrive after processing is back on.
+    assert result.stderr == ""
+    return result.stdout.splitlines()
+
+
+def test_server_text_cannot_issue_workflow_commands(tmp_path: Path):
+    tokens = set()
+    for run in ("one", "two"):
+        first, *shown, last = published_scan(tmp_path / run)
+        token = first.removeprefix("::stop-commands::")
+        assert first.startswith("::stop-commands::") and re.fullmatch(r"[0-9a-f]{32}", token)
+        assert last == f"::{token}::"
+        assert shown == ["::add-mask::evidence", "::error::forged", "last ::warning::x"]
+        tokens.add(token)
+    assert len(tokens) == 2  # a guessable token would let the server turn commands back on
+
+
+def test_the_action_installs_the_release_it_belongs_to():
+    action = yaml.safe_load(Path("integrations/github-action/action.yml").read_text())
+    project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+    assert action["inputs"]["probe-version"]["default"] == project["version"]
+
+
+def test_every_action_used_is_pinned_to_a_commit():
+    files = [
+        Path("integrations/github-action/action.yml"),
+        *Path(".github/workflows").glob("*.yml"),
+    ]
+    assert len(files) >= 4
+    loose = [
+        f"{path}: {line.strip()}"
+        for path in files
+        for line in path.read_text().splitlines()
+        if re.match(r"\s*(- )?uses:", line)
+        and not re.search(r"uses: (\./\S+|[\w./-]+@[0-9a-f]{40} # \S+)$", line)
+    ]
+    assert loose == []
 
 
 def test_badge_publishing_is_default_branch_only_in_temporary_clone():

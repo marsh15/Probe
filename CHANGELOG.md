@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A second instance or a restart slower than 10 seconds was reported as a server that answers
   differently or crashed.
 
+- The GitHub Action installs the `probe-mcp` release it belongs to instead of the latest one.
+  Set `probe-version: ""` for the previous behavior.
+- With `publish-evidence: true`, text from the scanned server can no longer issue workflow
+  commands to the GitHub runner.
+- Every third-party action in the workflows and in the Action is pinned to a commit.
+
 ## [1.0.0]
 
 ### Deferred

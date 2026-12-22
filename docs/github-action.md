@@ -3,7 +3,9 @@
 The composite action lives in [integrations/github-action](../integrations/github-action/README.md).
 Use the repository path and a version tag once published.
 A version tag alone does not guarantee immutability. For a fixed Action revision,
-use a reviewed full commit SHA. The installed Python package has its own version.
+use a reviewed full commit SHA. The Action installs the `probe-mcp` release it belongs to,
+unless you set `probe-version` (an empty string installs the latest). The dependencies of
+`probe-mcp` are still resolved from PyPI when the job runs.
 
 ```yaml
 permissions:

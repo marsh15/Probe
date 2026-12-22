@@ -46,8 +46,8 @@ inputs:
     description: Branch that receives badge.json.
     default: probe-badges
   probe-version:
-    description: Version of probe-mcp to install (empty for the latest).
-    default: ""
+    description: Version of probe-mcp to install. The default is this Action's own release; set it to an empty string for the latest.
+    default: "1.0.0"
   compare-base:
     description: On pull requests, add a diff against the base branch's last scan to the summary.
     default: "true"
@@ -75,7 +75,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@v10.4.0
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
     - name: Install Probe
       shell: bash
@@ -150,11 +150,17 @@ runs:
         fi
         set +e
         if [ "$PUBLISH_EVIDENCE" = "true" ]; then
-          probe "${args[@]}"
+          # The output quotes the server. Without this, a line of it such as "::add-mask::" would
+          # be a command to the runner. The token is random so the server cannot end the pause.
+          token=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+          echo "::stop-commands::$token"
+          probe "${args[@]}" 2>&1
+          code=$?
+          printf '\n::%s::\n' "$token"
         else
           probe "${args[@]}" > "$report_dir/console.log" 2>&1
+          code=$?
         fi
-        code=$?
         set -e
         echo "exit_code=$code" >> "$GITHUB_OUTPUT"
         if [ -f "$report_dir/report.sarif" ]; then echo 'has_sarif=true' >> "$GITHUB_OUTPUT"; fi
@@ -171,14 +177,14 @@ runs:
         PY
         fi
 
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always() && inputs.publish-evidence == 'true' && steps.run.outputs.report_dir != ''
       with:
         name: probe-report
         path: ${{ steps.run.outputs.report_dir }}/
         if-no-files-found: ignore
 
-    - uses: github/codeql-action/upload-sarif@v3
+    - uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
       if: always() && inputs.publish-evidence == 'true' && inputs.sarif == 'true' && steps.run.outputs.has_sarif == 'true'
       with:
         sarif_file: ${{ steps.run.outputs.report_dir }}/report.sarif
@@ -197,7 +203,7 @@ runs:
     - name: Restore the base branch's report
       id: base-report
       if: always() && inputs.publish-evidence == 'true' && github.event_name == 'pull_request' && inputs.compare-base == 'true' && steps.run.outputs.has_report == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ${{ runner.temp }}/probe-compare/report.json
         key: probe-report-${{ github.event.pull_request.base.sha }}
@@ -220,7 +226,7 @@ runs:
         mkdir -p "$RUNNER_TEMP/probe-compare"
         cp "$REPORT_DIR/report.json" "$RUNNER_TEMP/probe-compare/report.json"
 
-    - uses: actions/cache/save@v4
+    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       if: always() && inputs.publish-evidence == 'true' && steps.stage-report.outcome == 'success'
       with:
         path: ${{ runner.temp }}/probe-compare/report.json

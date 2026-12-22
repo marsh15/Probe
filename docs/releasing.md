@@ -18,8 +18,9 @@ creates the GitHub release from the matching CHANGELOG section.
 
 ## Each release
 
-1. Set `version` in `pyproject.toml` and `src/probe/__init__.py`. Refresh the lockfile with
-   `uv lock`.
+1. Set `version` in `pyproject.toml` and `src/probe/__init__.py`, and the `probe-version`
+   default in `integrations/github-action/action.yml` (a test compares them). Refresh the
+   lockfile with `uv lock`.
 2. In `CHANGELOG.md`, move the release notes into `## [X.Y.Z] - DATE` and keep
    `## [Unreleased]` above it. Date the entry on the day of publication.
 3. Confirm `make check` and `make cov` pass. Review the full sandbox self-validation artifact
