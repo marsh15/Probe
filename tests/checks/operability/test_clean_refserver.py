@@ -46,6 +46,7 @@ async def test_operability_clean_refserver(tmp_path: Path) -> None:
         RunConfig(
             out_dir=tmp_path / "out",
             profile=profile,
+            fixture_root=tmp_path,
             mode="standard",
             only=["operability.*"],
         )

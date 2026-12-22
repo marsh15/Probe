@@ -41,7 +41,13 @@ async def test_safety_clean_refserver_passes_and_cleans_up(tmp_path: Path, trans
     else:
         profile = load_profile(PROFILES / "refserver-http.yaml")
     report = await run_scan(
-        RunConfig(out_dir=tmp_path / "out", profile=profile, only=["safety.*"], mode="deep")
+        RunConfig(
+            out_dir=tmp_path / "out",
+            profile=profile,
+            fixture_root=tmp_path / "assets",
+            only=["safety.*"],
+            mode="deep",
+        )
     )
     assert report.scan.status == "completed"
     safety = [r for r in report.results if r.check_id.startswith("safety.")]
