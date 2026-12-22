@@ -15,7 +15,9 @@ class Relay:
         listen_host="127.0.0.1",
         listen_port=0,
         *,
-        max_connections=128,
+        # A full 200-call burst plus one still closing. Each connection takes two of the
+        # container's 1024 file descriptors.
+        max_connections=400,
         idle_timeout=60,
         target_subnet=None,
     ):

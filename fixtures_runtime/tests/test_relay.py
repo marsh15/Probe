@@ -101,6 +101,43 @@ async def test_connection_limit_and_idle_timeout_close_clients():
         Relay("127.0.0.1", 0)
 
 
+@pytest.mark.asyncio
+async def test_default_limit_holds_a_full_burst_and_the_one_still_closing():
+    # Probe sends 200 calls at once and may do so twice in a row. A dropped connection would be
+    # reported as the target's failure, so the default limit must leave room for both.
+    release = asyncio.Event()
+
+    async def target(reader, writer):
+        await reader.readexactly(1)
+        await release.wait()
+        writer.write(b"k")
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    async def call(port):
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(b"x")
+        answer = await reader.read()
+        writer.close()
+        await writer.wait_closed()
+        return answer
+
+    server = await asyncio.start_server(target, "127.0.0.1", 0, backlog=512)
+    port = server.sockets[0].getsockname()[1]
+    async with server, Relay("127.0.0.1", port) as relay:
+        # In waves, so the listen backlog is not what this measures.
+        calls = []
+        for wave in range(1, 9):
+            calls += [asyncio.create_task(call(relay.port)) for _ in range(50)]
+            async with asyncio.timeout(10):
+                while len(relay.tasks) < min(50 * wave, relay.max_connections):  # noqa: ASYNC110
+                    await asyncio.sleep(0.01)
+        release.set()
+        answers = await asyncio.wait_for(asyncio.gather(*calls, return_exceptions=True), 20)
+    assert answers == [b"k"] * 400
+
+
 def test_relay_never_accepts_dns_targets_or_external_addresses():
     for host in ("target", "8.8.8.8"):
         with pytest.raises(ValueError, match="relay"):

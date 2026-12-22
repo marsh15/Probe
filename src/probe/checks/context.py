@@ -389,6 +389,14 @@ class ScanContext:
         if not state.running and not self._dead_for_good:
             await self._handle_death(None, reason=reason)
 
+    def abandon_target(self) -> None:
+        """Give up on a target Probe itself stopped and could not bring back.
+
+        No crash is recorded: the failure was in Probe's sandbox, not in the server.
+        """
+        self.crashes.abandoned = True
+        self._dead_for_good = True
+
     async def reconnect(self, *, transport: Transport | None = None) -> None:
         if transport is None:
             transport = await self.runner.restart()

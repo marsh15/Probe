@@ -467,7 +467,14 @@ async def _connect(
         reset_data = runner.reset_data
 
         async def reset_target(restore: Callable[[], Awaitable[None]]) -> None:
-            await ctx.reconnect(transport=await reset_data(restore))
+            try:
+                transport = await reset_data(restore)
+            except TargetUnavailable:
+                raise  # the target did not come back: that may well be the server's doing
+            except Exception:
+                ctx.abandon_target()  # Docker failed after Probe had stopped the target
+                raise
+            await ctx.reconnect(transport=transport)
 
         fixtures.reset_target = reset_target
     return ctx

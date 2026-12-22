@@ -227,13 +227,14 @@ class SubnetAllocator:
 
 
 # Finite, so a stuck daemon still fails cleanup, but room for a daemon busy with several
-# sandboxed scans at once (10 s timed out on CI runners during the self-validation shards).
-_DOCKER_TIMEOUT_S = 30
+# sandboxed scans at once (both 10 s and 30 s timed out on CI runners during the nightly
+# self-validation). It also bounds the wait for Probe's own short-lived helper containers.
+DOCKER_TIMEOUT_S = 120
 
 
 def docker_client() -> Any:
     """Finite SDK request timeout also bounds failure during cleanup."""
-    return docker.from_env(timeout=_DOCKER_TIMEOUT_S)
+    return docker.from_env(timeout=DOCKER_TIMEOUT_S)
 
 
 def require_safe_engine(client: Any) -> str:
@@ -580,7 +581,7 @@ class DockerEnv:
             if routes is not None and not helper.put_archive("/seed", routes):
                 raise RuntimeError("routes archive upload failed")
             helper.start()
-            if helper.wait(timeout=10)["StatusCode"] != 0:
+            if helper.wait(timeout=DOCKER_TIMEOUT_S)["StatusCode"] != 0:
                 raise RuntimeError("seed volume initialization failed")
         finally:
             self.remove_container(helper)
@@ -603,7 +604,7 @@ class DockerEnv:
         helper = self._container("init", spec)
         try:
             helper.start()
-            result = helper.wait(timeout=10)
+            result = helper.wait(timeout=DOCKER_TIMEOUT_S)
             if result["StatusCode"] != 0:
                 raise RuntimeError("data volume initialization failed")
         finally:

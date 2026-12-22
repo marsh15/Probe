@@ -25,7 +25,7 @@ import yaml
 
 from probe.config.profile import FixturesSection
 from probe.runners.container import _docker
-from probe.sandbox.docker_env import DockerEnv
+from probe.sandbox.docker_env import DOCKER_TIMEOUT_S, DockerEnv
 
 MAX_SEED = 64 * 1024 * 1024
 MAX_ENTRIES = 10000
@@ -398,7 +398,7 @@ class FixtureSet:
             container = self.sandbox.create_inspector(args, writable=writable, seed=writable)
             try:
                 container.start()
-                status = container.wait(timeout=30)["StatusCode"]
+                status = container.wait(timeout=DOCKER_TIMEOUT_S)["StatusCode"]
                 if status:
                     raise RuntimeError(f"fixture inspector {args[0]} failed (exit {status})")
                 return json.loads(container.logs(stdout=True, stderr=False))

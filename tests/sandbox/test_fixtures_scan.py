@@ -77,6 +77,54 @@ async def test_scan_connect_prepares_fixtures_and_shares_the_profile_token(monke
     ctx.reconnect.assert_awaited_once_with(transport="fresh transport")
 
 
+async def test_a_failed_fixture_reset_is_not_a_crash_of_the_target(monkeypatch, tmp_path):
+    """Probe stops the target to reset it; a Docker failure there says nothing about the server."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    from probe.checks.behavior.survival import SurvivesCampaign
+    from probe.config.profile import Profile, resolve_profile
+    from probe.engine import runscan
+    from probe.engine.crash import TargetUnstable
+    from probe.engine.outcomes import Era
+    from probe.runners.base import RunnerState
+    from probe.runners.container import ContainerRunner
+    from probe.wire.errors import TransportClosed
+
+    profile = Profile.model_validate({"fixtures": {}, "target": {"image": "image"}})
+    cfg = runscan.RunConfig(out_dir=tmp_path, profile=profile)
+    resolved = resolve_profile(profile, token="0123456789ab", environ={})
+    prepared = SimpleNamespace(start=AsyncMock())
+    runner = ContainerRunner(
+        "image", sandbox=SimpleNamespace(scan_id="wiring"), initialize_data=False
+    )
+    runner.start = AsyncMock(return_value="transport")
+    runner.reset_data = AsyncMock(side_effect=OSError("Read timed out. (read timeout=30)"))
+    # What the runner reports once its own cleanup has killed the target.
+    runner.state = AsyncMock(return_value=RunnerState(running=False, exit_code=137))
+    session = SimpleNamespace(
+        era=Era.MODERN.value,
+        request=AsyncMock(side_effect=TransportClosed(137, "the target was stopped")),
+        transport=SimpleNamespace(stderr_tail=lambda n: ""),
+    )
+    monkeypatch.setattr(runscan, "FixtureSet", lambda *a, **kw: prepared)
+    monkeypatch.setattr(runscan.Session, "open", AsyncMock(return_value=session))
+    monkeypatch.setattr(runscan, "list_tools", AsyncMock(return_value=SimpleNamespace(tools=[])))
+    ctx = await runscan._connect(cfg, resolved, runner, None, 10, 10)
+
+    with pytest.raises(OSError, match="Read timed out"):
+        await prepared.reset_target(AsyncMock())
+    assert not await ctx.liveness()
+    await ctx.restart_if_dead()
+    with pytest.raises(TargetUnstable):
+        await ctx.request("tools/list")
+    assert ctx.crashes.unstable
+    assert ctx.crashes.events == []
+    assert (await SurvivesCampaign().run(ctx)).findings == []
+
+
 def test_fixture_runner_initialization_and_environment_defaults(monkeypatch, tmp_path):
     from types import SimpleNamespace
 

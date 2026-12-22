@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A tool name that joins a read verb to an unrecognized step (`find_and_replace`) is classified
   `unknown` and gated as writing, not `read`.
 - Check a git seed bundle's expanded size and entry count before checking it out.
+- The sandbox relay accepts 400 connections at once instead of 128. It dropped some calls of a
+  200-call burst, which `operability.burst_resilient` then reported against an HTTP server.
+- A Docker failure while Probe resets fixtures is no longer reported as a crash of the server,
+  and Docker calls may take 120 seconds instead of 30 before they fail.
 
 ## [1.0.0]
 
