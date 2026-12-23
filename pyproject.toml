@@ -5,6 +5,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/probe"]
 
+[tool.hatch.build.targets.sdist]
+exclude = ["/.hypothesis", "/docs/plan.md"]
+
 [project]
 name = "probe-mcp"
 version = "1.0.0"

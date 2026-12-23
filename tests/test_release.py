@@ -5,6 +5,7 @@ import os
 import re
 import stat
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,12 @@ def test_a_tag_must_match_the_package_version() -> None:
 
 def test_the_real_changelog_has_an_unreleased_section() -> None:
     assert notes.section((ROOT / "CHANGELOG.md").read_text(), "Unreleased")
+
+
+def test_the_source_package_leaves_out_test_caches_and_the_private_plan() -> None:
+    """The release job runs the tests before it builds, so their cache is in the checkout."""
+    build = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["hatch"]["build"]
+    assert {"/.hypothesis", "/docs/plan.md"} <= set(build["targets"]["sdist"]["exclude"])
 
 
 def load_workflow() -> dict:

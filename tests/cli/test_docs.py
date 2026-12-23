@@ -23,6 +23,20 @@ def test_the_checker_notices_what_is_missing() -> None:
     assert any("probe repro" in p for p in problems)
 
 
+REPOSITORY = re.compile(
+    r"https://(?:github\.com/marsh15/Probe/(?:blob|tree)|raw\.githubusercontent\.com/marsh15/Probe)"
+    r"/main/(.+)"
+)
+
+
+def test_readme_links_work_on_pypi_and_point_at_real_files() -> None:
+    """PyPI shows the README without the repository, so a relative link or image is dead there."""
+    targets = re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", (ROOT / "README.md").read_text())
+    assert [t for t in targets if "://" not in t] == []
+    paths = [m.group(1) for t in targets if (m := REPOSITORY.fullmatch(t))]
+    assert paths and [p for p in paths if not (ROOT / p).exists()] == []
+
+
 def test_relative_links_in_the_documentation_resolve() -> None:
     broken = []
     for page in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
