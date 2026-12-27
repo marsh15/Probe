@@ -20,7 +20,7 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
       # The 3.13 leg also measures coverage and fails below 85%.
       - name: Run checks
-        run: make ${{ matrix.python-version == '3.13' && 'check-cov' || 'check' }}
+        run: make ${{ matrix.python-version == '3.13' && 'check-cov' || 'check' }} PYTEST_ARGS="-n 8"
         env:
           UV_PYTHON: ${{ matrix.python-version }}
       - name: Check generated schemas are up to date
@@ -60,7 +60,7 @@ jobs:
       - name: Set up Python 3.13
         run: uv python install 3.13
       - name: Run checks
-        run: make check
+        run: make check PYTEST_ARGS="-n 8"
         env:
           UV_PYTHON: 3.13
 
