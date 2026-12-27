@@ -246,6 +246,7 @@ def test_every_malformed_fixture_case_is_invalid_under_original_schema(path, mon
 @pytest.mark.parametrize("schema", list(SCHEMAS.values()), ids=list(SCHEMAS))
 def test_every_malformed_synthetic_case_is_invalid(schema):
     result = malformed_cases(tool(schema), None, seed=42, mode="deep")
+    assert result.cases
     for case in result.cases:
         assert not Draft202012Validator(schema).is_valid(case.arguments), case.id
 

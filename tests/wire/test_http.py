@@ -63,23 +63,16 @@ async def test_json_response(connect: Connect, server: tuple[str, ServerState]) 
     assert sent["accept-encoding"] == "identity"
 
 
-async def test_notification_gets_202_and_no_response(
-    connect: Connect, server: tuple[str, ServerState]
+async def test_empty_json_202_is_not_malformed(
+    connect: Connect, server: tuple[str, ServerState], tmp_path: Path
 ) -> None:
-    t = await connect("/json")
-    result = await t.post(Notification("notifications/initialized").to_obj())
-    assert result.status == 202
-    assert result.responses == ()
-    assert json.loads(server[1].seen[0]["body"])["method"] == "notifications/initialized"
-
-
-async def test_empty_json_202_is_not_malformed(connect: Connect, tmp_path: Path) -> None:
     recorder = Recorder(tmp_path / "trace.jsonl")
     try:
         t = await connect("/json", recorder=recorder)
         result = await t.post(Notification("notifications/initialized").to_obj())
         assert result.status == 202 and result.content_type == "application/json"
         assert result.body == b"" and result.responses == ()
+        assert json.loads(server[1].seen[0]["body"])["method"] == "notifications/initialized"
         assert t.events() == []
         assert recorder.records()[-1]["body"] is None
         assert recorder.records()[-1]["http"]["status"] == 202
@@ -290,9 +283,7 @@ async def test_raw_http_can_use_other_methods(connect: Connect) -> None:
     assert json.loads(result.body)["method"] == "DELETE"
 
 
-async def test_raw_http_reports_connection_failure_instead_of_raising(
-    server: tuple[str, ServerState],
-) -> None:
+async def test_raw_http_reports_connection_failure_instead_of_raising() -> None:
     t = HttpTransport("http://127.0.0.1:1/")  # nothing listens on port 1
     try:
         result = await t.raw_http({}, b"{}")
