@@ -9,11 +9,51 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Re-running the same commit gives no new verdict, so a scheduled run does nothing when this
+  # commit already passed in the last 7 days. The weekly repeat still catches drift from outside
+  # the repository (base images, runners). A manual run always runs, and so does any run where
+  # the lookup fails. It checks the job, not the run: a run that skipped its work also succeeds.
+  changed:
+    name: Is there anything new to validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUNS: repos/${{ github.repository }}/actions
+          SHA: ${{ github.sha }}
+          JOB: "probe selfval (all shards)"
+        run: |
+          run=true
+          if [ "$EVENT" = schedule ]; then
+            since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+            ids=$(gh api --method GET "$RUNS/workflows/selfval-nightly.yml/runs" -f head_sha="$SHA" \
+              -f status=success -f created=">=$since" -f per_page=50 --jq '.workflow_runs[].id') || ids=""
+            for id in $ids; do
+              passed=$(gh api "$RUNS/runs/$id/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name == env.JOB and .conclusion == "success")] | length') || passed=0
+              if [ "$passed" -gt 0 ]; then
+                echo "$SHA already passed in run $id; nothing new to validate." | tee -a "$GITHUB_STEP_SUMMARY"
+                run=false
+                break
+              fi
+            done
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   # The whole run (every bug, both transports, three seeds, deep mode) took longer than one job
   # may run, so each shard scans part of the bugs for one transport and seed, and `merge`
   # re-judges every shard result against the full schedule (a lost shard counts as missing).
   selfval:
     name: selfval ${{ matrix.shard }} seed ${{ matrix.seed }}
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -57,8 +97,8 @@ jobs:
 
   merge:
     name: probe selfval (all shards)
-    needs: selfval
-    if: always()
+    needs: [changed, selfval]
+    if: always() && needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -88,6 +128,8 @@ jobs:
   # The Docker-marked tests (`make e2e`), which the per-push CI cannot run.
   e2e:
     name: Docker end-to-end tests
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -110,6 +152,8 @@ jobs:
   # one warm-up then three timed runs, for docs/benchmarks.md.
   benchmark:
     name: Standard-mode scan time
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -137,6 +181,8 @@ jobs:
   # HTTP, so its results can be read and triaged.
   conformance:
     name: official conformance on the clean reference server
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

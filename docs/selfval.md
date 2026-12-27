@@ -36,6 +36,9 @@ uv run python scripts/selfval_shards.py merge --seeds 1,2,3 --out selfval-out sh
 `merge` judges the combined results against the full schedule, so a shard that produced no
 report shows up as missing scans and fails the gate.
 
+A scheduled run is skipped when the same commit already passed within the last 7 days. Start the
+workflow by hand to validate a commit again sooner.
+
 ## Adding a bug
 
 1. Implement it behind `bugs.is_on("bNN")` in `reference/refserver` and list it in
