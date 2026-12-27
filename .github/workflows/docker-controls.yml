@@ -1,0 +1,36 @@
+name: Docker controls (temporary)
+on:
+  push:
+    branches: [bench/docker-controls]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        repetition: [1,2,3,4,5,6,7,8,9,10]
+    env:
+      UV_PYTHON: '3.13'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 90fefe51a513ceb79cb99c16e8265bee48accf82
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.13
+      - run: make fixtures-check
+      - run: uv run --project reference/refserver --frozen pytest -c reference/refserver/pyproject.toml reference/refserver/tests -q
+        if: success() || failure()
+      - name: Build images
+        if: success() || failure()
+        id: images
+        run: |
+          docker build -t probe-refserver:dev reference/refserver
+          docker build -t probe-fixtures:dev fixtures_runtime
+          docker build -t probe-conformance:dev images/conformance
+      - run: uv run pytest -m 'docker and not slow' -q -rs
+        if: "!cancelled() && steps.images.outcome == 'success'"
+      - run: uv run pytest -m 'docker and slow' -q -rs
+        if: "!cancelled() && steps.images.outcome == 'success'"
