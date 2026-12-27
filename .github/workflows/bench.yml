@@ -5,31 +5,15 @@ on:
 permissions:
   contents: read
 jobs:
-  version:
+  selfval:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [4, 8, 14]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: before
           ref: 90fefe51a513ceb79cb99c16e8265bee48accf82
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: after
-          ref: d98555512140f198a4b0656669e3d15cf50849c1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-      - run: for d in before after; do (cd "$d" && uv sync --frozen -p 3.13); done
-      - shell: python
-        run: |
-          import subprocess,time,statistics
-          for args in (['version'],['--help']):
-            times={'before':[], 'after':[]}
-            for i in range(10):
-              out=[]
-              for d in list(times)[::(-1 if i%2 else 1)]:
-                t=time.perf_counter()
-                out.append(subprocess.check_output([d+'/.venv/bin/probe',*args]))
-                times[d].append(round(1000*(time.perf_counter()-t),2))
-              assert out[0]==out[1]
-            print('RESULT',args,times,list(map(statistics.median,times.values())))
+      - run: uv run -p 3.13 probe selfval --fast --workers ${{ matrix.workers }} --out selfval-out
