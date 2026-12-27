@@ -18,8 +18,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
+      # The 3.13 leg also measures coverage and fails below 85%.
       - name: Run checks
-        run: make check
+        run: make ${{ matrix.python-version == '3.13' && 'check-cov' || 'check' }}
         env:
           UV_PYTHON: ${{ matrix.python-version }}
       - name: Check generated schemas are up to date
@@ -30,19 +31,6 @@ jobs:
         run: make docs-check
         env:
           UV_PYTHON: ${{ matrix.python-version }}
-
-  coverage:
-    name: Coverage (Python 3.13, at least 85%)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Set up Python 3.13
-        run: uv python install 3.13
-      - name: Run the tests with coverage
-        run: make cov
-        env:
-          UV_PYTHON: 3.13
 
   selfval-fast:
     name: Self-validation, fast subset (no Docker)
