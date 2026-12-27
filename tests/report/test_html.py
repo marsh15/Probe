@@ -40,7 +40,8 @@ def test_buggy_report_groups_findings_by_severity_with_repro_commands() -> None:
     for finding in report.findings:
         assert finding.finding_id in page
         assert f"probe repro report.json --finding {finding.finding_id}" in page
-    assert page.index("sev-high") < page.index("sev-medium") if "sev-high" in page else True
+    groups = re.findall(r'<h3 class="grp">.*?<span class="sev sev-([a-z]+)">', page)
+    assert groups == ["high", "medium", "low", "info"]
     assert "How to fix" in page and "Why it matters" in page
     assert "<details" in page and "copy" in page.lower()
 
