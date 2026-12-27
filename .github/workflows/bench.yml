@@ -10,9 +10,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["trace.py . standard", "trace.py . quick", "gen.py ."]
+        what: ["trace.py . standard", "trace.py . quick"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - run: uv sync -q -p 3.13
-      - run: echo LAB BEGIN; .venv/bin/python lab/${{ matrix.what }}; echo LAB END
+      - run: set -e; echo LAB BEGIN; .venv/bin/python lab/${{ matrix.what }}; echo LAB END
+  clean:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1,2,3,4,5,6,7,8,9,10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 90fefe51a513ceb79cb99c16e8265bee48accf82
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync -q -p 3.13
+      - run: uv run -p 3.13 pytest -m "not docker" -q --durations=10
