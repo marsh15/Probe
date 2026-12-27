@@ -10,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["prof_scan.py . quick", "prof_scan.py . standard", "prof_scan.py . deep", "prof_scan.py . standard judge", "prof_scan.py . standard prof", "gen.py ."]
+        what: ["trace.py . standard", "trace.py . quick", "gen.py ."]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - run: uv sync -q -p 3.13
-      - run: .venv/bin/python lab/${{ matrix.what }}
+      - run: echo LAB BEGIN; .venv/bin/python lab/${{ matrix.what }}; echo LAB END
