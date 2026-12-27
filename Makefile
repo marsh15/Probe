@@ -22,8 +22,10 @@ e2e:
 cov:
 	uv run pytest -m "not docker" $(COV_ARGS)
 
+SELFVAL_WORKERS ?= 4
+
 selfval-fast:
-	uv run probe selfval --fast --workers 4 --out selfval-out
+	uv run probe selfval --fast --workers $(SELFVAL_WORKERS) --out selfval-out
 
 docs-check:
 	uv run probe checks list --format md | diff - docs/checks.md
