@@ -54,7 +54,7 @@ Issues = "https://github.com/marsh15/Probe/issues"
 Changelog = "https://github.com/marsh15/Probe/blob/main/CHANGELOG.md"
 
 [project.scripts]
-probe = "probe.cli.app:main"
+probe = "probe.cli:main"
 
 [dependency-groups]
 dev = [
