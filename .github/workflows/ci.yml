@@ -41,7 +41,7 @@ jobs:
       - name: Set up Python 3.13
         run: uv python install 3.13
       - name: Scan the reference server with a dozen injected bugs
-        run: make selfval-fast
+        run: make selfval-fast SELFVAL_WORKERS=8
         env:
           UV_PYTHON: 3.13
       - name: Keep the report
