@@ -1,0 +1,56 @@
+name: Bench (temporary)
+on:
+  push:
+    branches: ["bench/**"]
+permissions:
+  contents: read
+jobs:
+  serial:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync -p 3.13
+      - run: mkdir -p out; uv run -p 3.13 pytest -m "not docker" -q --durations=0 --junitxml=out/junit.xml | tee out/out.txt
+        shell: bash -o pipefail {0}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: "serial-${{ matrix.rep }}", path: out}
+  xdist:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4, 5]
+        n: [4, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync -p 3.13
+      - run: mkdir -p out; uv run -p 3.13 --with pytest-xdist pytest -n ${{ matrix.n }} -m "not docker" -q --durations=0 --junitxml=out/junit.xml | tee out/out.txt
+        shell: bash -o pipefail {0}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: "xdist-n${{ matrix.n }}-${{ matrix.rep }}", path: out}
+  steps:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync -p 3.13
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run mypy src
+      - run: make fixtures-check
+      - run: mkdir -p out; uv run -p 3.13 --with pytest-xdist pytest -n auto -m "not docker" -q --durations=0 --junitxml=out/junit.xml | tee out/out.txt
+        shell: bash -o pipefail {0}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: "steps-${{ matrix.os }}", path: out}
