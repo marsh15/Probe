@@ -14,6 +14,7 @@ from typing import Any
 
 from probe.checks.context import CallResult, ScanContext
 from probe.checks.support import request_step
+from probe.config.profile import Profile
 from probe.engine.budget import BudgetExhausted
 from probe.engine.crash import TargetCrashed, TargetUnstable
 from probe.engine.outcomes import Mode, ToolInfo
@@ -21,6 +22,7 @@ from probe.sandbox.fixtures import StateDiff
 from probe.schema.cases import Case, CaseKind
 from probe.schema.mutate import boundary_cases, malformed_cases
 from probe.schema.valid_gen import generate_valid
+from probe.util.hashing import canonical_hash
 from probe.wire.jsonrpc import ErrorResponse, Response, ResultResponse
 from probe.wire.limits import request_timeout
 from probe.wire.session import Exchange
@@ -47,6 +49,7 @@ class ToolPlan:
     boundary: list[Case] = field(default_factory=list)
     malformed: list[Case] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    generation_key: str | None = None
 
     def cases(self, kind: CaseKind) -> list[Case]:
         return {"valid": self.valid, "boundary": self.boundary, "malformed": self.malformed}[kind]
@@ -155,11 +158,28 @@ def _allocation(mode: Mode, tools: int, budget: int) -> tuple[int, int, int, int
     return v, b, m, min(tools, max(1, cap // (v + b + m)))
 
 
+def generation_key(ctx: ScanContext, tool: ToolInfo) -> str | None:
+    """Inputs to the deterministic part of generate_valid, before mode-specific draws."""
+    profile = ctx.profile
+    if profile is not None and not isinstance(profile, Profile):
+        return None
+    seeds = profile.inputs.get(tool.name, []) if profile else []
+    fs = profile.fixtures.fs if profile else None
+    roots = fs.allowed_roots if fs else []
+    try:
+        return canonical_hash(
+            [ctx.config.seed, tool.name, tool.input_schema, tool.param_roles, seeds, roots]
+        )
+    except (TypeError, ValueError, RecursionError):
+        return None  # An uncacheable input still goes through normal generation.
+
+
 async def _plan_tool(
     ctx: ScanContext, tool: ToolInfo, counts: tuple[int, int, int], slots: asyncio.Semaphore
 ) -> ToolPlan:
     valid_n, boundary_n, malformed_n = counts
     plan = ToolPlan(tool)
+    plan.generation_key = generation_key(ctx, tool)
     roots: Sequence[str] = ()
     async with slots:
         generated = await asyncio.to_thread(
