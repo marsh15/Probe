@@ -1,5 +1,6 @@
 """schema.tool_order_deterministic"""
 
+from functools import cached_property
 from typing import Any
 
 from probe.checks.base import Applicability, Check, CheckOutcome
@@ -36,7 +37,10 @@ class _ListingComparison:
 
     def __init__(self, base: list[dict[str, Any]]) -> None:
         self.base = base
-        self.base_hash = self._raw_hash(base)
+
+    @cached_property
+    def base_hash(self) -> str | None:
+        return self._raw_hash(self.base)
 
     @staticmethod
     def _raw_hash(tools: list[dict[str, Any]]) -> str | None:
@@ -47,7 +51,12 @@ class _ListingComparison:
             return None
 
     def describe(self, other: list[dict[str, Any]], where: str) -> str | None:
-        if self.base_hash is not None and self.base_hash == self._raw_hash(other):
+        # Skip hashing unequal listings. Equal ones still need to distinguish True, 1 and 1.0.
+        if (
+            self.base == other
+            and self.base_hash is not None
+            and self.base_hash == self._raw_hash(other)
+        ):
             return None
         return _describe(self.base, other, where)
 
