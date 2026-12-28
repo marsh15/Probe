@@ -163,21 +163,13 @@ async def test_a_check_can_catch_budget_exhaustion_and_report_what_it_saw() -> N
     assert result.calls == 3
 
 
-@pytest.mark.parametrize(
-    ("body", "fragment"),
-    [
-        (CheckOutcome(status=Status.FAIL), "FAIL without a finding"),
-        (CheckOutcome(status=Status.NA, reason="r", findings=[]), None),
-    ],
-)
-async def test_fail_must_be_backed_by_a_finding(body: CheckOutcome, fragment: str | None) -> None:
+async def test_fail_must_be_backed_by_a_finding() -> None:
     async def run(self: Check, ctx: ScanContext) -> CheckOutcome:
-        return body
+        return CheckOutcome(status=Status.FAIL)
 
     result = await run_one(dummy("protocol.liar", run))
-    if fragment:
-        assert result.status is Status.ERROR
-        assert fragment in (result.reason or "")
+    assert result.status is Status.ERROR
+    assert "FAIL without a finding" in (result.reason or "")
 
 
 async def test_pass_with_failing_findings_is_inconsistent() -> None:

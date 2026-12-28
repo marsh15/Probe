@@ -40,4 +40,4 @@ async def test_a_restarted_target_gets_as_long_to_start_as_the_first_one(monkeyp
     with pytest.raises(ConnectionError):
         await ctx.reconnect(transport=fresh)
     expected = ERA_PROBE_TIMEOUT_S if http else STARTUP_TIMEOUT_S
-    assert opened.await_args.kwargs.get("probe_timeout", ERA_PROBE_TIMEOUT_S) == expected
+    assert opened.await_args.kwargs["probe_timeout"] == expected

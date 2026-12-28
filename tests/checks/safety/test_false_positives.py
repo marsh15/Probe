@@ -120,6 +120,7 @@ async def test_a_deleting_tool_that_sets_destructive_false_is_flagged() -> None:
     result = await _judge(_tool("purge_notes", {"destructiveHint": False}))
     assert result.status is Status.FAIL
     assert "destructiveHint to false" in result.findings[0].title
+    assert result.findings[0].tool == "purge_notes"
 
 
 async def test_a_deleting_tool_that_says_read_only_is_still_flagged() -> None:
