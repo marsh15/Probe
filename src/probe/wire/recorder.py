@@ -14,6 +14,7 @@ from typing import Any, BinaryIO, Literal
 
 from probe.util.redact import Redactor, redact_headers
 from probe.wire.errors import WireEvent
+from probe.wire.jsonrpc import exceeds_json_depth
 from probe.wire.limits import (
     TRACE_BODY_MAX_BYTES,
     TRACE_HELD_BODY_BYTES,
@@ -152,15 +153,11 @@ class Recorder:
         # Body first: crossing the scan cap writes a note record before this one.
         held: bytes | None = None
         try:
+            # JSON encoders differ in how deeply they can recurse across Python versions.
+            if exceeds_json_depth(body):
+                raise RecursionError
             redacted = self._redact_body(body) if self._secrets else body
-            try:
-                encoded = _encode(redacted)
-            except ValueError:
-                # A cyclic Python container used to hit the recursive walk before encoding.
-                # Preserve that behavior without masking unrelated encoding errors.
-                if self._secrets:
-                    raise
-                encoded = _encode(self._redact_body(body))
+            encoded = _encode(redacted)
             body_fields = self._body_fields(redacted, encoded)
             cut = "body" not in body_fields or bool(body_fields.get("body_truncated"))
             if direction == "s2c" and cut:

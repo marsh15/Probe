@@ -9,6 +9,7 @@ import pytest
 
 from probe.util.redact import REDACTED
 from probe.wire.errors import StdoutNoise
+from probe.wire.limits import MAX_JSON_DEPTH
 from probe.wire.recorder import HttpMeta, Recorder, read_trace
 
 
@@ -228,3 +229,19 @@ def test_omitted_reply_is_held_only_when_it_fits(tmp_path: Path) -> None:
         assert record["body_omitted"] is True
         assert record["body_length"] == len(encoded)
         assert record["body_sha256"] == hashlib.sha256(encoded).hexdigest()
+
+
+@pytest.mark.parametrize("secrets", [[], ["secret-value"]])
+def test_trace_depth_limit_applies_before_holding_replies(
+    tmp_path: Path, secrets: list[str]
+) -> None:
+    rec = Recorder(tmp_path / "trace", secrets=secrets, body_max_bytes=10)
+    body: list[object] = []
+    for _ in range(MAX_JSON_DEPTH):
+        body = [body]
+    seq = rec.record("s2c", "stdio", body)
+    [record] = read_trace(rec.close())
+    assert rec.held_body(seq) is None
+    assert record["body_omitted"] is True
+    assert "body" not in record
+    assert "nested" in record["body_note"]

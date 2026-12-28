@@ -167,7 +167,7 @@ def classify(obj: Any) -> Message | MalformedMessage:
     )
 
 
-def _deeper_than(value: Any, limit: int) -> bool:
+def exceeds_json_depth(value: Any) -> bool:
     # Iterative on purpose: the value may be nested far past the recursion limit.
     stack: list[tuple[Iterator[Any], int]] = [(iter((value,)), 1)]
     while stack:
@@ -178,7 +178,7 @@ def _deeper_than(value: Any, limit: int) -> bool:
             stack.pop()
             continue
         if isinstance(item, dict | list):
-            if depth > limit:
+            if depth > MAX_JSON_DEPTH:
                 return True
             values = item.values() if isinstance(item, dict) else item
             stack.append((iter(values), depth + 1))
@@ -225,7 +225,7 @@ def parse_line(
         return ParsedLine(
             False, None, None, StdoutNoise(excerpt=excerpt(line, redact_text), length=len(line))
         )
-    if _deeper_than(value, MAX_JSON_DEPTH):
+    if exceeds_json_depth(value):
         malformed = MalformedMessage(
             reason=f"JSON nested deeper than {MAX_JSON_DEPTH} levels",
             excerpt=excerpt(line, redact_text),
