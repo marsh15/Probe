@@ -2,9 +2,11 @@
 
 import asyncio
 import hashlib
+from copy import deepcopy
 from typing import Any
 
 from probe.checks.base import Check
+from probe.checks.behavior._campaign import SCRATCH_KEY, Campaign
 from probe.checks.context import CallResult, ScanContext
 from probe.checks.support import ALL_MODES, make_finding, request_step
 from probe.engine.outcomes import (
@@ -19,7 +21,7 @@ from probe.engine.outcomes import (
     ToolInfo,
     Transport,
 )
-from probe.schema.valid_gen import generate_valid
+from probe.schema.valid_gen import _CAPS, generate_valid
 from probe.wire.errors import RequestTimeout
 from probe.wire.transport_http import HttpRequestFailed
 
@@ -73,6 +75,15 @@ def trace_meta(ctx: ScanContext) -> dict[str, str]:
 
 
 async def arguments(ctx: ScanContext, tool: ToolInfo) -> dict[str, Any] | None:
+    book = ctx.scratch.get(SCRATCH_KEY)
+    if isinstance(book, Campaign):
+        plan = next((p for p in book.plans if p.tool is tool), None)
+        if plan is not None and plan.generation_inputs == (tool, ctx.config.seed, ctx.profile):
+            first = next(
+                (c for c in plan.valid[: _CAPS["quick"]] if isinstance(c.arguments, dict)), None
+            )
+            if first is not None and first.rule in {"profile", "example", "default", "minimal"}:
+                return deepcopy(first.arguments)  # type: ignore[no-any-return]
     generated = await asyncio.to_thread(
         generate_valid, tool, seed=ctx.config.seed, mode="quick", profile=ctx.profile
     )

@@ -9,6 +9,7 @@ the restarted target so a check can tell a reproducible crash from a one-off.
 
 import asyncio
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -47,6 +48,8 @@ class ToolPlan:
     boundary: list[Case] = field(default_factory=list)
     malformed: list[Case] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # Snapshot generation inputs so consumers can detect later in-place changes.
+    generation_inputs: tuple[ToolInfo, int, Any] | None = None
 
     def cases(self, kind: CaseKind) -> list[Case]:
         return {"valid": self.valid, "boundary": self.boundary, "malformed": self.malformed}[kind]
@@ -160,6 +163,7 @@ async def _plan_tool(
 ) -> ToolPlan:
     valid_n, boundary_n, malformed_n = counts
     plan = ToolPlan(tool)
+    plan.generation_inputs = (deepcopy(tool), ctx.config.seed, deepcopy(ctx.profile))
     roots: Sequence[str] = ()
     async with slots:
         generated = await asyncio.to_thread(
