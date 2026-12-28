@@ -24,6 +24,33 @@ from tests.wire.fake_http import serve
 SERVER = Path(__file__).parent / "tool_server.py"
 
 
+def test_burst_comparison_only_normalizes_differences(monkeypatch: pytest.MonkeyPatch) -> None:
+    from probe.checks.behavior import concurrency
+    from probe.wire.jsonrpc import ErrorObject, ErrorResponse, ResultResponse
+
+    calls = []
+    normalize = concurrency.normalize_volatile
+
+    def record(value: Any) -> Any:
+        calls.append(value)
+        return normalize(value)
+
+    monkeypatch.setattr(concurrency, "normalize_volatile", record)
+    first = {"structuredContent": {"requestId": "one", "count": 3}}
+    baseline = concurrency._Baseline(ResultResponse(1, first))
+    assert baseline.matches(ResultResponse(2, {**first, "_meta": {"ignored": True}}))
+    assert not calls
+    assert baseline.matches(
+        ResultResponse(3, {"structuredContent": {"requestId": "two", "count": 3}})
+    )
+    assert not baseline.matches(ResultResponse(4, {"structuredContent": {"count": 4}}))
+    assert len(calls) == 3
+    error = ErrorResponse(5, ErrorObject(-32603, "error"))
+    assert not baseline.matches(error)
+    assert concurrency._Baseline(error).matches(ErrorResponse(6, error.error))
+    assert not concurrency._Baseline(error).matches(ErrorResponse(7, ErrorObject(-32603, "other")))
+
+
 def scan_of(tmp_path: Path, behavior: str = "clean", **env: str) -> Any:
     return stdio_scan(
         [sys.executable, str(SERVER)],

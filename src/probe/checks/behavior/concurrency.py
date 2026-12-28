@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from functools import cached_property
 from typing import Any
 
 from probe.checks.base import Applicability, Check, CheckOutcome
@@ -35,14 +36,34 @@ _RATE_LIMIT = re.compile(
 )
 
 
-def _comparable(response: Response | None) -> Any:
-    """What two answers to the same call must share: the result body, or the error code."""
+def _result_body(response: Response | None) -> dict[str, Any] | None:
     if isinstance(response, ResultResponse) and isinstance(response.result, dict):
-        keep = {k: response.result.get(k) for k in ("content", "structuredContent", "isError")}
-        return normalize_volatile(keep)
-    if isinstance(response, ErrorResponse):
-        return {"error": response.error.code, "message": response.error.message}
+        return {k: response.result.get(k) for k in ("content", "structuredContent", "isError")}
     return None
+
+
+class _Baseline:
+    """Normalize the single-call answer only if a reply differs, once per tool."""
+
+    def __init__(self, response: Response | None) -> None:
+        self.body = _result_body(response)
+        self.error = self._error(response)
+
+    @staticmethod
+    def _error(response: Response | None) -> tuple[int, str] | None:
+        if isinstance(response, ErrorResponse):
+            return response.error.code, response.error.message
+        return None
+
+    @cached_property
+    def normalized(self) -> Any:
+        return normalize_volatile(self.body)
+
+    def matches(self, response: Response | None) -> bool:
+        body = _result_body(response)
+        if self.body is None or body is None:
+            return self.body is body and self.error == self._error(response)
+        return self.body == body or bool(self.normalized == normalize_volatile(body))
 
 
 def _rate_limited(reply: Exchange | BaseException) -> bool:
@@ -124,8 +145,8 @@ class ConcurrencyConsistent(Check):
             if first is None:
                 continue
             again = await ctx.call(tool.name, args)  # a tool that disagrees with itself is skipped
-            baseline = _comparable(first.response)
-            if _comparable(again.response) != baseline:
+            baseline = _Baseline(first.response)
+            if not baseline.matches(again.response):
                 continue
             compared, finding = await self._judge(ctx, tool, args, baseline)
             judged += compared
@@ -139,7 +160,7 @@ class ConcurrencyConsistent(Check):
         return CheckOutcome(findings)
 
     async def _judge(
-        self, ctx: ScanContext, tool: ToolInfo, arguments: dict[str, Any], baseline: Any
+        self, ctx: ScanContext, tool: ToolInfo, arguments: dict[str, Any], baseline: _Baseline
     ) -> tuple[bool, Finding | None]:
         problems: list[str] = []
         for _ in range(2):  # a mismatch must show up twice to count
@@ -164,7 +185,7 @@ class ConcurrencyConsistent(Check):
         )
 
     @staticmethod
-    def _problems(replies: list[Exchange | BaseException], baseline: Any) -> list[str]:
+    def _problems(replies: list[Exchange | BaseException], baseline: _Baseline) -> list[str]:
         problems = []
         for reply in replies:
             if isinstance(reply, BaseException):
@@ -173,6 +194,6 @@ class ConcurrencyConsistent(Check):
                 problems.append("a call got no answer in time")
             elif reply.response is None:
                 problems.append("a call returned no response")
-            elif _comparable(reply.response) != baseline:
+            elif not baseline.matches(reply.response):
                 problems.append("an answer differed from the single-call answer")
         return problems
