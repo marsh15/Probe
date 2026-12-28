@@ -208,12 +208,19 @@ class NoHiddenInstructions(Check):
                     findings.append(self._finding(ctx, tool, "description", kind, sample, None))
         # A server that stores what Probe sent and hands it back later (a note saved by one call
         # and listed by the next) is echoing Probe's own input, not smuggling anything in.
+        # Echo history only grows, so an identical clean reply stays clean. These keys
+        # reference strings already held by replies and live only for this check.
+        clean: set[str] = set()
         sent: list[str] = []
         replies = tool_replies(ctx)
         for reply in replies:
             sent.append(json.dumps(reply.arguments, ensure_ascii=False))
-            echoed = "\n".join(sent)
-            for kind, sample in hidden_text(reply.text, echoed):
+            if reply.text in clean:
+                continue
+            matches = hidden_text(reply.text, "\n".join(sent))
+            if not matches:
+                clean.add(reply.text)
+            for kind, sample in matches:
                 if (reply.tool, kind) not in seen:
                     seen.add((reply.tool, kind))
                     findings.append(self._finding(ctx, reply.tool, "answer", kind, sample, reply))
