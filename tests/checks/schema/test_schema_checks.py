@@ -15,7 +15,7 @@ from probe.checks.schema.definitions import (
     ToolsListValid,
     XMcpHeaderValid,
 )
-from probe.checks.schema.order import ToolOrderDeterministic
+from probe.checks.schema.order import ToolOrderDeterministic, _ListingComparison
 from probe.engine.outcomes import Severity, Status
 from tests.checks.protocol.harness import ToolsServer, scripted_scan, with_listing
 
@@ -258,6 +258,48 @@ async def test_cache_ttl_sane(tmp_path: Path) -> None:
 
 
 # --- schema.tool_order_deterministic -----------------------------------------------------
+
+
+def test_order_comparison_fast_path_and_normalized_differences(monkeypatch: Any) -> None:
+    from probe.checks.schema import order
+
+    original = order.normalize_volatile
+    calls = []
+
+    def normalize(value: Any) -> Any:
+        calls.append(value)
+        return original(value)
+
+    monkeypatch.setattr(order, "normalize_volatile", normalize)
+    base = [{"name": "a", "enabled": True, "request_id": "first"}, {"name": "b"}]
+    comparison = _ListingComparison(base)
+    assert (
+        comparison.describe(
+            [{"request_id": "first", "enabled": True, "name": "a"}, {"name": "b"}], "x"
+        )
+        is None
+    )
+    assert calls == []
+    assert (
+        comparison.describe(
+            [{"name": "a", "enabled": True, "request_id": "second"}, {"name": "b"}], "x"
+        )
+        is None
+    )
+    assert len(calls) == 2
+    assert (
+        comparison.describe(
+            [{"name": "a", "enabled": 1, "request_id": "first"}, {"name": "b"}], "x"
+        )
+        == "x: different tools or definitions"
+    )
+    assert comparison.describe(list(reversed(base)), "x") == "x: same tools in a different order"
+    assert (
+        _ListingComparison([{"name": "a", "timestamp": float("nan")}]).describe(
+            [{"name": "a", "timestamp": float("inf")}], "x"
+        )
+        is None
+    )
 
 
 class Rotating(ToolsServer):

@@ -31,6 +31,27 @@ def _describe(first: list[dict[str, Any]], other: list[dict[str, Any]], where: s
     return f"{where}: different tools or definitions"
 
 
+class _ListingComparison:
+    """Reuse the base's raw fingerprint for comparisons in one round."""
+
+    def __init__(self, base: list[dict[str, Any]]) -> None:
+        self.base = base
+        self.base_hash = self._raw_hash(base)
+
+    @staticmethod
+    def _raw_hash(tools: list[dict[str, Any]]) -> str | None:
+        try:
+            return canonical_hash(tools)
+        except (TypeError, ValueError):
+            # Normalization may mask a value that canonical JSON cannot encode.
+            return None
+
+    def describe(self, other: list[dict[str, Any]], where: str) -> str | None:
+        if self.base_hash is not None and self.base_hash == self._raw_hash(other):
+            return None
+        return _describe(self.base, other, where)
+
+
 @register
 class ToolOrderDeterministic(Check):
     meta = CheckMeta(
@@ -62,18 +83,18 @@ class ToolOrderDeterministic(Check):
     async def _round(self, ctx: ScanContext, other: Session | None) -> list[str]:
         """Three listings on this instance (and one on ``other``), each against the first."""
         problems: list[str] = []
-        base: list[dict[str, Any]] | None = None
+        comparison: _ListingComparison | None = None
         for number in range(1, SAME_INSTANCE_LISTINGS + 1):
             tools = await list_all_tools(ctx, ctx.client)
             if tools is None:
                 raise _ListingFailed(f"listing {number} on the same instance failed")
-            if base is None:
-                base = tools
-            elif diff := _describe(base, tools, f"listing {number} on the same instance"):
+            if comparison is None:
+                comparison = _ListingComparison(tools)
+            elif diff := comparison.describe(tools, f"listing {number} on the same instance"):
                 problems.append(diff)
-        if other is not None and base is not None:
+        if other is not None and comparison is not None:
             tools = await list_all_tools(ctx, other)
-            if tools is not None and (diff := _describe(base, tools, "a second instance")):
+            if tools is not None and (diff := comparison.describe(tools, "a second instance")):
                 problems.append(diff)
         return problems
 
