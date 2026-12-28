@@ -1,0 +1,37 @@
+name: Real scan benchmark
+on:
+  push:
+    branches: [bench/depth-traces]
+permissions:
+  contents: read
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [memory, small, filesystem]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: |
+          uv sync --frozen -p 3.13
+          npm install --ignore-scripts --no-audit --no-fund --no-save @modelcontextprotocol/server-memory@2.2.4 @modelcontextprotocol/server-filesystem@2.6.0
+      - env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          mkdir baseline
+          git archive HEAD~2 src | tar -x -C baseline
+          export N_RECORDS=100
+          server="$SCENARIO"
+          if [[ $server == memory ]]; then export N_RECORDS=10000; fi
+          if [[ $server == small ]]; then server=memory; fi
+          for code in baseline candidate candidate baseline baseline candidate; do
+            root="$PWD"
+            if [[ "$code" == baseline ]]; then root="$PWD/baseline"; fi
+            PYTHONPATH="$root/src" .venv/bin/python measure.py "$server" standard > result
+            echo "RESULT $code $(cat result)"
+          done
