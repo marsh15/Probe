@@ -64,6 +64,7 @@ async def test_reuses_first_dictionary_from_deterministic_rules(monkeypatch, rul
         "profile",
         "roots",
         "tool_mutated",
+        "scalar_type",
         "hypothesis",
         "beyond_cap",
         "no_dict",
@@ -83,6 +84,8 @@ async def test_ineligible_campaign_falls_back(monkeypatch, reason):
         cases = [case("sample", "example", 1)]
     elif reason == "empty":
         cases = []
+    if reason == "scalar_type":
+        profile.inputs["sample"] = [{"n": 1}]
     ctx, item, _ = await planned(monkeypatch, cases, profile=profile)
     if reason == "no_campaign":
         ctx.scratch.clear()
@@ -92,6 +95,8 @@ async def test_ineligible_campaign_falls_back(monkeypatch, reason):
         ctx.config = ScanConfig(seed=13)
     elif reason == "profile":
         ctx.profile.inputs["sample"] = [{"changed": True}]
+    elif reason == "scalar_type":
+        ctx.profile.inputs["sample"][0]["n"] = True
     elif reason == "roots":
         ctx.profile.fixtures.fs.allowed_roots.append("/new")
     elif reason == "tool_mutated":

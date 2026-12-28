@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import Any
 
 from probe.checks.base import Check
-from probe.checks.behavior._campaign import SCRATCH_KEY, Campaign
+from probe.checks.behavior._campaign import SCRATCH_KEY, Campaign, generation_key
 from probe.checks.context import CallResult, ScanContext
 from probe.checks.support import ALL_MODES, make_finding, request_step
 from probe.engine.outcomes import (
@@ -78,12 +78,20 @@ async def arguments(ctx: ScanContext, tool: ToolInfo) -> dict[str, Any] | None:
     book = ctx.scratch.get(SCRATCH_KEY)
     if isinstance(book, Campaign):
         plan = next((p for p in book.plans if p.tool is tool), None)
-        if plan is not None and plan.generation_inputs == (tool, ctx.config.seed, ctx.profile):
+        if (
+            plan is not None
+            and plan.generation_key is not None
+            and plan.generation_key == generation_key(ctx, tool)
+        ):
             first = next(
                 (c for c in plan.valid[: _CAPS["quick"]] if isinstance(c.arguments, dict)), None
             )
-            if first is not None and first.rule in {"profile", "example", "default", "minimal"}:
-                return deepcopy(first.arguments)  # type: ignore[no-any-return]
+            if (
+                first is not None
+                and first.rule in {"profile", "example", "default", "minimal"}
+                and isinstance(first.arguments, dict)
+            ):
+                return deepcopy(first.arguments)
     generated = await asyncio.to_thread(
         generate_valid, tool, seed=ctx.config.seed, mode="quick", profile=ctx.profile
     )
