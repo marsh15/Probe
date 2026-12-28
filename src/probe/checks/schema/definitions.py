@@ -1,5 +1,6 @@
 """Schema checks that read the tool definitions the server published."""
 
+import json
 import re
 from typing import Any
 
@@ -21,6 +22,49 @@ from probe.wire.headers import parse_x_mcp_headers
 _NAME = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 _BOTH = frozenset(Era)
 _TRANSPORTS = frozenset(Transport)
+_CACHE_ENTRIES = 128
+_CACHE_KEY_LIMIT = 8192
+_CACHE_NODE_LIMIT = 1024
+_CACHE_DEPTH_LIMIT = 64
+
+
+def _schema_cache_key(schema: Any) -> str | None:
+    """Serialize only small, ordinary JSON values, retaining order and scalar types."""
+    stack = [(schema, 0)]
+    size = 0
+    nodes = 0
+    while stack:
+        value, depth = stack.pop()
+        nodes += 1
+        if nodes > _CACHE_NODE_LIMIT or depth > _CACHE_DEPTH_LIMIT:
+            return None
+        if type(value) is dict:
+            if len(value) > _CACHE_NODE_LIMIT - nodes:
+                return None
+            size += len(value) * 2 + 2
+            for key, item in value.items():
+                if type(key) is not str:
+                    return None
+                size += len(key) + 2
+                stack.append((item, depth + 1))
+        elif type(value) is list:
+            if len(value) > _CACHE_NODE_LIMIT - nodes:
+                return None
+            size += len(value) + 2
+            stack.extend((item, depth + 1) for item in value)
+        elif type(value) is str:
+            size += len(value) + 2
+        elif value is None or type(value) in (bool, int, float):
+            size += 32
+        else:
+            return None
+        if size > _CACHE_KEY_LIMIT:
+            return None
+    try:
+        key = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+    except (ValueError, OverflowError, RecursionError):
+        return None
+    return key if len(key) <= _CACHE_KEY_LIMIT else None
 
 
 def _meta(check_id: str, title: str, severity: Severity, **fields: Any) -> CheckMeta:
@@ -104,11 +148,19 @@ class InputSchemaValid(Check):
 
     async def run(self, ctx: ScanContext) -> CheckOutcome:
         issues: dict[str, list[str]] = {}
+        cache: dict[str, tuple[str, ...]] = {}
         for label, tool in named_tools(ctx):
             if "inputSchema" not in tool:
                 continue  # reported by schema.tools_list_valid
             schema = tool["inputSchema"]
-            problems = meta_problems(schema)
+            key = _schema_cache_key(schema)
+            cached = cache.get(key) if key is not None else None
+            if cached is None:
+                problems = meta_problems(schema)
+                if key is not None and len(cache) < _CACHE_ENTRIES:
+                    cache[key] = tuple(problems)
+            else:
+                problems = list(cached)
             if isinstance(schema, dict) and schema.get("type") != "object":
                 problems.append(f"root type is {schema.get('type')!r}, not 'object'")
             if problems:
