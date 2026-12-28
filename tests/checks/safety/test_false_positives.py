@@ -262,6 +262,33 @@ async def test_text_probe_stored_earlier_and_got_back_later_is_not_hidden(monkey
     assert [f.tool for f in findings] == ["notes_get"]
 
 
+async def test_repeated_clean_replies_keep_echo_history_and_findings_per_tool(monkeypatch):
+    from probe.checks.safety import outputs
+    from probe.checks.safety._support import ToolReply
+
+    stored = "a\u202eb"
+    unexpected = "x\u2066y"
+    replies = [
+        ToolReply("first", {}, 1, "ok", False),
+        ToolReply("save", {"title": stored}, 2, "ok", False),
+        ToolReply("list", {}, 3, stored, False),
+        ToolReply("one", {}, 4, unexpected, False),
+        ToolReply("two", {}, 5, unexpected, False),
+    ]
+    inspected = []
+
+    def inspect(text, echoed=""):
+        inspected.append(text)
+        return hidden_text(text, echoed)
+
+    monkeypatch.setattr(outputs, "tool_replies", lambda ctx: replies)
+    monkeypatch.setattr(outputs, "hidden_text", inspect)
+    ctx, _ = await make_context()
+    findings = (await outputs.NoHiddenInstructions().run(ctx)).findings
+    assert [f.tool for f in findings] == ["one", "two"]
+    assert inspected.count("ok") == 1
+
+
 def test_a_reply_with_an_unhashable_id_does_not_break_the_trace_helpers() -> None:
     records = [
         {
