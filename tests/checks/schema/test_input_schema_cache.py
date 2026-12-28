@@ -47,7 +47,16 @@ def test_keys_preserve_order_and_types() -> None:
     assert key({"x": list(range(2000))}) is None
 
 
-async def test_ordered_diagnostics_and_uncacheable_deep_schema(tmp_path: Path) -> None:
+async def test_ordered_diagnostics_and_uncacheable_deep_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    orders = []
+
+    def record(schema: Any) -> list[str]:
+        orders.append(tuple(schema["properties"]))
+        return meta_problems(schema)
+
+    monkeypatch.setattr(definitions, "meta_problems", record)
     a = {"type": "object", "properties": {"a": {"type": "bad"}, "b": {"type": "bad"}}}
     b = {"type": "object", "properties": {"b": {"type": "bad"}, "a": {"type": "bad"}}}
     deep: dict[str, Any] = {"type": "object"}
@@ -71,7 +80,11 @@ async def test_ordered_diagnostics_and_uncacheable_deep_schema(tmp_path: Path) -
         *meta_problems(b),
         *meta_problems(deep),
     ]
-    assert "properties/a/type" in result.findings[0].message
+    # jsonschema can report either invalid property first depending on the hash seed.
+    assert orders == [("a", "b"), ("b", "a"), ("x",)]
+    assert [f.tool for f in result.findings] == ["a", "b", "deep"]
+    for finding in result.findings[:2]:
+        assert finding.message.startswith(("properties/a/type:", "properties/b/type:"))
     assert result.findings[2].message == "schema is nested too deeply to check"
 
 
