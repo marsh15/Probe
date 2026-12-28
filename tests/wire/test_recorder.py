@@ -9,6 +9,7 @@ import pytest
 
 from probe.util.redact import REDACTED
 from probe.wire.errors import StdoutNoise
+from probe.wire.limits import MAX_JSON_DEPTH
 from probe.wire.recorder import HttpMeta, Recorder, read_trace
 
 
@@ -180,3 +181,67 @@ def test_a_cut_server_reply_is_held_whole_and_redacted_within_a_budget(tmp_path:
     rec.record("s2c", "stdio", big)
     assert rec.held_body(rec.record("s2c", "stdio", big)) is None  # past the budget
     rec.close()
+
+
+@pytest.mark.parametrize("secrets", [[], ["secret-value"]])
+def test_cut_reply_preserves_encoded_bytes_and_header_redaction(
+    tmp_path: Path, secrets: list[str]
+) -> None:
+    rec = Recorder(tmp_path / "trace", secrets=secrets, body_max_bytes=17, held_max_bytes=500)
+    body = {"id": 1, "result": {"text": "é\ud800 secret-value"}}
+    expected = {"id": 1, "result": {"text": "é\ud800 " + (REDACTED if secrets else "secret-value")}}
+    encoded = json.dumps(expected, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8", "backslashreplace"
+    )
+    seq = rec.record(
+        "s2c", "http", body, http=HttpMeta(status=200, headers={"Authorization": "Bearer token"})
+    )
+    assert rec.held_body(seq) == expected
+    [record] = read_trace(rec.close())
+    assert record["body"] == encoded[:17].decode("utf-8", "ignore")
+    assert record["body_length"] == len(encoded)
+    assert record["body_sha256"] == hashlib.sha256(encoded).hexdigest()
+    assert record["http"]["headers"]["Authorization"] == REDACTED
+
+
+def test_cyclic_body_is_omitted_without_secrets(tmp_path: Path) -> None:
+    rec = Recorder(tmp_path / "trace")
+    body: list[object] = []
+    body.append(body)
+    seq = rec.record("s2c", "stdio", body)
+    assert rec.held_body(seq) is None
+    [record] = read_trace(rec.close())
+    assert record["body_omitted"] is True
+    assert "nested" in record["body_note"]
+
+
+def test_omitted_reply_is_held_only_when_it_fits(tmp_path: Path) -> None:
+    body = {"id": 3, "result": {"text": "hello"}}
+    encoded = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+    rec = Recorder(tmp_path / "trace", scan_max_bytes=0, held_max_bytes=len(encoded))
+    first = rec.record("s2c", "stdio", body)
+    second = rec.record("s2c", "stdio", body)
+    assert rec.held_body(first) == body
+    assert rec.held_body(second) is None
+    records = read_trace(rec.close())
+    assert records[0]["body"]["kind"] == "trace_cap_reached"
+    for record in records[1:]:
+        assert record["body_omitted"] is True
+        assert record["body_length"] == len(encoded)
+        assert record["body_sha256"] == hashlib.sha256(encoded).hexdigest()
+
+
+@pytest.mark.parametrize("secrets", [[], ["secret-value"]])
+def test_trace_depth_limit_applies_before_holding_replies(
+    tmp_path: Path, secrets: list[str]
+) -> None:
+    rec = Recorder(tmp_path / "trace", secrets=secrets, body_max_bytes=10)
+    body: list[object] = []
+    for _ in range(MAX_JSON_DEPTH):
+        body = [body]
+    seq = rec.record("s2c", "stdio", body)
+    [record] = read_trace(rec.close())
+    assert rec.held_body(seq) is None
+    assert record["body_omitted"] is True
+    assert "body" not in record
+    assert "nested" in record["body_note"]
