@@ -2,7 +2,7 @@
 
 import typer
 
-from probe import __version__
+from probe.cli import VERSION
 from probe.cli.checks import app as checks_app
 from probe.cli.profile import app as profile_app
 from probe.cli.report import diff, report
@@ -33,7 +33,7 @@ def main_callback(ctx: typer.Context) -> None:
 @app.command()
 def version() -> None:
     """Print the Probe version."""
-    typer.echo(f"probe-mcp {__version__}")
+    typer.echo(VERSION)
 
 
 def main() -> None:
