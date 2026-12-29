@@ -1,5 +1,52 @@
 # Benchmarks
 
+## Scanning independent servers together
+
+When several local servers can run independently, overlap the wait for one server
+with work on another. Give each scan its own output directory and isolate its
+writable data, ports and credentials. Run scans serially if they share state or
+if one scan can affect another's rate limits or timing.
+
+This example uses the Python engine from the checkout. Pass it a list of
+`RunConfig` objects for targets you have permission to test. Start with two
+workers and check for new timeouts before increasing the limit.
+
+```python
+import asyncio
+
+from probe.engine.runscan import RunConfig, run_scan
+
+
+async def scan_group(configs: list[RunConfig], workers: int = 2):
+    if workers < 1:
+        raise ValueError("workers must be positive")
+    if len({cfg.out_dir.resolve() for cfg in configs}) != len(configs):
+        raise ValueError("each scan needs its own output directory")
+    slots = asyncio.Semaphore(workers)
+
+    async def scan_one(cfg: RunConfig):
+        async with slots:
+            return await run_scan(cfg)
+
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(scan_one(cfg)) for cfg in configs]
+    return [task.result() for task in tasks]
+```
+
+The returned reports follow input order. Check each report's `scan.status`, including
+`target_unavailable`. An uncaught exception cancels unfinished siblings. Call this
+from a guarded main entry point when using multiprocessing. The engine returns
+reports in memory. Use the CLI when you need its artifact publishing and exit policy.
+
+On a macOS arm64 host running Python 3.13, a batch of 12 standard stdio scans
+took 148.1 seconds serially and 26.2 seconds with 12 slots. Each batch used three
+fresh instances each of Memory 2.2.4, Filesystem 2.6.0, SQLite 2025.4.25 and
+Git 2026.10.10. Each instance had its own disposable data. The timing includes
+fixture setup and excludes the external conformance suite and LLM judge. The
+benchmark used a semaphore with `asyncio.gather` and all scans completed. Calls,
+check outcomes, grades and finding titles matched. This single comparison measures
+batch throughput. Individual scans can take longer under contention.
+
 ## Reference-server metadata scan
 
 A local quick-mode stdio scan had a median duration of **17.5 s** over five sequential
