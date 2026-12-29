@@ -1,0 +1,35 @@
+name: Real scan benchmark
+on:
+  push:
+    branches: [bench/http-output-compare]
+permissions:
+  contents: read
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {size: 100, mode: standard, transport: http}
+          - {size: 10000, mode: standard, transport: http}
+          - {size: 10000, mode: quick, transport: http}
+          - {size: 10000, mode: standard, transport: stdio}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: |
+          uv sync --frozen -p 3.13
+          npm install --ignore-scripts --no-audit --no-fund --no-save @modelcontextprotocol/server-memory@2.2.4
+          mkdir original main
+          git archive 90fefe5 src | tar -x -C original
+          git archive acb2bc4 src | tar -x -C main
+          for rev in original main candidate main candidate original candidate original main; do
+            root="$PWD/$rev"
+            if [[ "$rev" == candidate ]]; then root="$PWD"; fi
+            PYTHONPATH="$root/src" .venv/bin/python httpbench.py ${{ matrix.size }} ${{ matrix.mode }} ${{ matrix.transport }} > result
+            echo "RESULT $rev $(cat result)"
+          done
