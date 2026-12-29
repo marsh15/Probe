@@ -62,6 +62,7 @@ dev = [
   "pytest-asyncio",
   "pytest-cov",
   "pytest-timeout",
+  "pytest-xdist==3.8.0",
   "syrupy",
   "mypy",
   "ruff",

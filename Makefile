@@ -11,7 +11,7 @@ check:
 
 # `check` with the tests measured, so CI does not run them twice on one Python.
 check-cov:
-	$(MAKE) check PYTEST_ARGS="$(COV_ARGS)"
+	$(MAKE) check PYTEST_ARGS="$(COV_ARGS) $(PYTEST_ARGS)"
 
 fixtures-check:
 	uv run --project fixtures_runtime --frozen pytest -c fixtures_runtime/pyproject.toml fixtures_runtime/tests -q
