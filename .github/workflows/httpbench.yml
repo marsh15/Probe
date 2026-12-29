@@ -1,7 +1,7 @@
 name: Real scan benchmark
 on:
   push:
-    branches: [bench/http-memory]
+    branches: [bench/transport-pairs]
 permissions:
   contents: read
 jobs:
@@ -10,6 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         size: [100, 10000]
+        mode: [quick, standard]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -20,7 +21,7 @@ jobs:
       - run: |
           uv sync --frozen -p 3.13
           npm install --ignore-scripts --no-audit --no-fund --no-save @modelcontextprotocol/server-memory@2.2.4
-          for trial in 1 2 3; do
-            .venv/bin/python httpbench.py ${{ matrix.size }} > result
+          for trial in http stdio stdio http http stdio; do
+            .venv/bin/python httpbench.py ${{ matrix.size }} ${{ matrix.mode }} "$trial" > result
             echo "RESULT $(cat result)"
           done
