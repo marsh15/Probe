@@ -211,15 +211,19 @@ class NoHiddenInstructions(Check):
         # Echo history only grows, so an identical clean reply stays clean. These keys
         # reference strings already held by replies and live only for this check.
         clean: set[str] = set()
+        examined: set[tuple[str, str]] = set()
         sent: list[str] = []
         replies = tool_replies(ctx)
         for reply in replies:
             sent.append(json.dumps(reply.arguments, ensure_ascii=False))
-            if reply.text in clean:
+            if reply.text in clean or (reply.tool, reply.text) in examined:
                 continue
             matches = hidden_text(reply.text, "\n".join(sent))
             if not matches:
                 clean.add(reply.text)
+            else:
+                # Echo history only grows, and each kind is reported once per tool.
+                examined.add((reply.tool, reply.text))
             for kind, sample in matches:
                 if (reply.tool, kind) not in seen:
                     seen.add((reply.tool, kind))
