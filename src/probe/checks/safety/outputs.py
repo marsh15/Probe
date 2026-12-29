@@ -9,7 +9,13 @@ from typing import Any
 from probe.checks.base import Applicability, Check, CheckOutcome
 from probe.checks.context import ScanContext
 from probe.checks.registry import register
-from probe.checks.safety._support import ToolReply, excerpt, incomplete_reason, tool_replies
+from probe.checks.safety._support import (
+    ToolReply,
+    excerpt,
+    incomplete_reason,
+    iter_tool_replies,
+    tool_replies,
+)
 from probe.checks.support import ALL_MODES, make_finding, request_step, slug
 from probe.engine.outcomes import (
     CheckMeta,
@@ -68,7 +74,7 @@ class NoStackTraces(Check):
     )
 
     def applicable(self, ctx: ScanContext) -> Applicability:
-        if not tool_replies(ctx):
+        if next(iter_tool_replies(ctx), None) is None:
             return Applicability.no("no tool answers were recorded")
         return Applicability.yes()
 
@@ -76,9 +82,14 @@ class NoStackTraces(Check):
         findings: list[Finding] = []
         seen: set[str] = set()
         replies = tool_replies(ctx)
+        kinds: dict[str, str | None] = {}
         for reply in replies:
-            kind = _stack_trace(reply.text)
-            if kind is None or reply.tool in seen:
+            if reply.tool in seen:
+                continue
+            if reply.text not in kinds:
+                kinds[reply.text] = _stack_trace(reply.text)
+            kind = kinds[reply.text]
+            if kind is None:
                 continue
             seen.add(reply.tool)
             findings.append(
@@ -211,15 +222,19 @@ class NoHiddenInstructions(Check):
         # Echo history only grows, so an identical clean reply stays clean. These keys
         # reference strings already held by replies and live only for this check.
         clean: set[str] = set()
+        examined: set[tuple[str, str]] = set()
         sent: list[str] = []
         replies = tool_replies(ctx)
         for reply in replies:
             sent.append(json.dumps(reply.arguments, ensure_ascii=False))
-            if reply.text in clean:
+            if reply.text in clean or (reply.tool, reply.text) in examined:
                 continue
             matches = hidden_text(reply.text, "\n".join(sent))
             if not matches:
                 clean.add(reply.text)
+            else:
+                # Echo history only grows, and each kind is reported once per tool.
+                examined.add((reply.tool, reply.text))
             for kind, sample in matches:
                 if (reply.tool, kind) not in seen:
                     seen.add((reply.tool, kind))
