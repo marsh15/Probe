@@ -120,11 +120,10 @@ def _reply_text(message: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def tool_replies(ctx: ScanContext) -> list[ToolReply]:
+def iter_tool_replies(ctx: ScanContext) -> Iterator[ToolReply]:
     """Every answered tools/call on the main instance, in order (ids restart on restart, so a
     response is paired with the latest earlier request that has its id)."""
     sent: dict[Any, dict[str, Any]] = {}
-    found: list[ToolReply] = []
     held_body = getattr(ctx, "held_body", None)  # whole replies the trace cut or left out
     records = [r for r in ctx.trace_records() if "instance" not in r]
     for record in sorted(records, key=lambda r: r["seq"]):
@@ -146,13 +145,14 @@ def tool_replies(ctx: ScanContext) -> list[ToolReply]:
             )
             kept = record.get("body")
             text = _reply_text(view) if complete else kept if isinstance(kept, str) else ""
-            found.append(
-                ToolReply(
-                    str(params.get("name")), params.get("arguments"), record["seq"],
-                    text, is_error, complete,
-                )
+            yield ToolReply(
+                str(params.get("name")), params.get("arguments"), record["seq"],
+                text, is_error, complete,
             )  # fmt: skip
-    return found
+
+
+def tool_replies(ctx: ScanContext) -> list[ToolReply]:
+    return list(iter_tool_replies(ctx))
 
 
 def incomplete_reason(replies: list[ToolReply]) -> str | None:

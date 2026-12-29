@@ -422,3 +422,24 @@ def test_a_cut_reply_held_by_the_recorder_is_read_in_full() -> None:
     )
     [reply] = tool_replies(ctx)  # type: ignore[arg-type]
     assert reply.complete and reply.text.endswith(" tail")
+
+
+async def test_shared_stack_text_is_inspected_once_and_reported_per_tool(monkeypatch):
+    from probe.checks.safety import outputs
+    from probe.checks.safety._support import ToolReply
+
+    text = "Traceback (most recent call last)"
+    replies = [ToolReply(name, {}, i, text, False) for i, name in enumerate(("a", "a", "b"))]
+    calls = []
+    detect = outputs._stack_trace
+
+    def inspect(value):
+        calls.append(value)
+        return detect(value)
+
+    monkeypatch.setattr(outputs, "_stack_trace", inspect)
+    monkeypatch.setattr(outputs, "tool_replies", lambda ctx: replies)
+    ctx, _ = await make_context()
+    result = await outputs.NoStackTraces().run(ctx)
+    assert [f.tool for f in result.findings] == ["a", "b"]
+    assert calls == [text]
