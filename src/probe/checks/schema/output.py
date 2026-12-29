@@ -11,8 +11,55 @@ from probe.checks.context import ScanContext
 from probe.checks.registry import register
 from probe.checks.schema._support import ALL_MODES
 from probe.engine.outcomes import CheckMeta, DisclosureTier, Era, Family, Severity, Transport
-from probe.schema.bounded import judge
-from probe.wire.limits import MAX_MESSAGE_BYTES
+from probe.schema.bounded import Judgement, judge
+from probe.wire.limits import MAX_JSON_DEPTH, MAX_MESSAGE_BYTES
+
+_KEY_BUDGET = 4 * 1024 * 1024
+_MAX_NODES = 150_000
+
+
+def _output_key(value: Any) -> bytes | None:
+    """Keep JSON order and scalar types intact, including lone surrogates."""
+    stack = [(value, 0)]
+    remaining = _MAX_NODES
+    while stack:
+        item, depth = stack.pop()
+        remaining -= 1
+        if type(item) in (dict, list):
+            if depth >= MAX_JSON_DEPTH or len(item) + len(stack) > remaining:
+                return None
+            if type(item) is dict and any(type(k) is not str for k in item):
+                return None
+            children = item.values() if type(item) is dict else item
+            stack.extend((child, depth + 1) for child in children)
+        elif item is not None and type(item) not in (str, int, float, bool):
+            return None
+    try:
+        text = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        return text.encode("utf-8", "surrogatepass")
+    except (ValueError, OverflowError, RecursionError):
+        return None
+
+
+def _unique_judgements(items: list[tuple[Any, Any]]) -> list[Judgement]:
+    """Validate once per schema and exact output, retaining the original case order."""
+    unique: list[tuple[Any, Any]] = []
+    positions: list[int] = []
+    indexes: dict[tuple[int, bytes], int] = {}
+    remaining = _KEY_BUDGET
+    for schema, value in items:
+        encoded = _output_key(value)
+        key = (id(schema), encoded) if encoded is not None else None
+        index = indexes.get(key) if key is not None else None
+        if index is None:
+            index = len(unique)
+            unique.append((schema, value))
+            if key is not None and len(key[1]) <= remaining:
+                indexes[key] = index
+                remaining -= len(key[1])
+        positions.append(index)
+    verdicts = judge(unique)
+    return [verdicts[index] for index in positions]
 
 
 def _with_output_schema(ctx: ScanContext) -> set[str]:
@@ -65,11 +112,12 @@ class OutputConforms(Check):
         # any JSON value); only an absent key is missing.
         present = [o for o in calls if "structuredContent" in (o.result or {})]
         for o in calls:
-            if o not in present:
+            if "structuredContent" not in (o.result or {}):
                 bad.setdefault(o.case.tool, []).append(Verdict(o, "structuredContent is missing"))
         # The schema is the server's: validate offline and within a deadline (a hostile regex).
         verdicts = await asyncio.to_thread(
-            judge, [(schemas[o.case.tool], (o.result or {})["structuredContent"]) for o in present]
+            _unique_judgements,
+            [(schemas[o.case.tool], (o.result or {})["structuredContent"]) for o in present],
         )
         judged = 0
         for o, problems in zip(present, verdicts, strict=True):
