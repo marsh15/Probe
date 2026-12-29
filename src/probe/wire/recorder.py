@@ -14,6 +14,7 @@ from typing import Any, BinaryIO, Literal
 
 from probe.util.redact import Redactor, redact_headers
 from probe.wire.errors import WireEvent
+from probe.wire.jsonrpc import exceeds_json_depth
 from probe.wire.limits import (
     TRACE_BODY_MAX_BYTES,
     TRACE_HELD_BODY_BYTES,
@@ -152,11 +153,15 @@ class Recorder:
         # Body first: crossing the scan cap writes a note record before this one.
         held: bytes | None = None
         try:
-            redacted = self._redact_body(body)
-            body_fields = self._body_fields(redacted)
+            # JSON encoders differ in how deeply they can recurse across Python versions.
+            if exceeds_json_depth(body):
+                raise RecursionError
+            redacted = self._redact_body(body) if self._secrets else body
+            encoded = _encode(redacted)
+            body_fields = self._body_fields(redacted, encoded)
             cut = "body" not in body_fields or bool(body_fields.get("body_truncated"))
             if direction == "s2c" and cut:
-                held = _encode(redacted)
+                held = encoded
         except RecursionError:
             body_fields = {"body_omitted": True, "body_note": "body nested too deeply to record"}
         record: dict[str, Any] = {
@@ -228,8 +233,7 @@ class Recorder:
     def record_event(self, transport: str, event: WireEvent) -> int:
         return self.record("event", transport, event.model_dump(mode="json"))
 
-    def _body_fields(self, body: Any) -> dict[str, Any]:
-        encoded = _encode(body)
+    def _body_fields(self, body: Any, encoded: bytes) -> dict[str, Any]:
         over_cap = self._body_bytes + min(len(encoded), self._body_max) > self._scan_max
         if self.capped or over_cap:
             if not self.capped:
@@ -269,7 +273,8 @@ class Recorder:
     def _write(self, record: dict[str, Any]) -> int:
         if self._file is None:
             raise RuntimeError("recorder is closed")
-        encoded = _encode(self._redact_body(record)) + b"\n"
+        clean = self._redact_body(record) if self._secrets else record
+        encoded = _encode(clean) + b"\n"
         # Metadata continues after the body cap, within a separate fixed disk allowance.
         if self._written_bytes + len(encoded) > self._scan_max + TRACE_METADATA_BYTES - 1024:
             self._disk_capped = self.capped = True
