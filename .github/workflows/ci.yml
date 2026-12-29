@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push replaces the run still in progress for the same branch or pull request.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: Check (Python ${{ matrix.python-version }})
